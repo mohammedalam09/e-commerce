@@ -1,0 +1,5 @@
+spring:
+  application:
+    name: shipping
+  mongodb:
+    uri: ${SHIPPING_MONGODB_URI:mongodb://127.0.0.1:27019/ecommerce_shipping}

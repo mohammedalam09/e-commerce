@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: inventory
+  datasource:
+    url: ${INVENTORY_DB_URL:jdbc:postgresql://127.0.0.1:5433/ecommerce_inventory}
+    username: ${INVENTORY_DB_USERNAME:ecommerce}
+    password: ${INVENTORY_DB_PASSWORD:password}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
