@@ -1,0 +1,37 @@
+package com.ecommerce.inventory.entity;
+
+import java.time.LocalDateTime;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Data;
+
+@Entity
+@Table(name = "inventory_transactions")
+@Data
+public class InventoryTransaction {
+   @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long transactionId;
+
+    private String productId;
+
+    private Long sellerId;
+
+    private Long orderId;
+
+    private Integer quantity;
+
+    @Enumerated(EnumType.STRING)
+    private InventoryTransactionType transactionType;
+
+    private String remarks;
+
+    private LocalDateTime createdAt;
+
+}
