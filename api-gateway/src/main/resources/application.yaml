@@ -1,0 +1,64 @@
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: user-auth
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/api/auth/**
+            - id: user-profile
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/api/users/**
+            - id: user-address
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/api/user/address,/api/user/address/**
+            - id: user-docs-page
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/Users/**
+            - id: user-swagger-assets
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/swagger-ui/**
+            - id: user-openapi
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/v3/api-docs/**
+            - id: order
+              uri: lb://ORDER-SERVICE
+              predicates:
+                - Path=/api/orders/**
+            - id: cart
+              uri: lb://CART-SERVICE
+              predicates:
+                - Path=/api/cart/**
+            - id: inventory
+              uri: lb://INVENTORY-SERVICE
+              predicates:
+                - Path=/api/inventory/**
+            - id: payment
+              uri: lb://PAYMENT-SERVICE
+              predicates:
+                - Path=/api/payments/**
+            - id: shipping
+              uri: lb://SHIPPING-SERVICE
+              predicates:
+                - Path=/api/shipping/**
+            - id: notification
+              uri: lb://NOTIFICATION-SERVICE
+              predicates:
+                - Path=/api/notifications/**
+
+server:
+  port: 8080
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
