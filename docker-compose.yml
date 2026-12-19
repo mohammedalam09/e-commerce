@@ -1,0 +1,102 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ecommerce_users}
+      POSTGRES_USER: ${POSTGRES_USER:-ecommerce}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  discovery-service:
+    build:
+      context: ./discovery-service
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/discovery-service-*.jar /app/app.jar
+        EXPOSE 8761
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    ports:
+      - "8761:8761"
+    restart: unless-stopped
+
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/user-service-*.jar /app/app.jar
+        EXPOSE 8081
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-ecommerce_users}
+      DB_USERNAME: ${POSTGRES_USER:-ecommerce}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/api-gateway-*.jar /app/app.jar
+        EXPOSE 8080
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    depends_on:
+      discovery-service:
+        condition: service_started
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
