@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.ecommerce.inventory.dto.InventoryRequest;
 import com.ecommerce.inventory.dto.StockReservationRequest;
+import com.ecommerce.inventory.dto.StockReservationResponse;
 import com.ecommerce.inventory.entity.Inventory;
 import com.ecommerce.inventory.entity.InventoryTransaction;
 import com.ecommerce.inventory.entity.ReservationStatus;
@@ -62,13 +63,13 @@ class InventoryServiceTest {
 		when(reservationRepository.save(any(StockReservation.class)))
 				.thenAnswer(invocation -> invocation.getArgument(0));
 
-		StockReservation reservation = inventoryService.reserveStock(
+		StockReservationResponse reservation = inventoryService.reserveStock(
 				new StockReservationRequest(100L, 200L, "item-1", 10L, 20L, 3));
 
 		assertEquals(5, inventory.getAvailableQuantity());
 		assertEquals(5, inventory.getReservedQuantity());
-		assertEquals(20L, reservation.getWarehouseId());
-		assertEquals(ReservationStatus.RESERVED, reservation.getReservationStatus());
+		assertEquals(20L, reservation.warehouseId());
+		assertEquals(ReservationStatus.RESERVED, reservation.reservationStatus());
 	}
 
 	@Test

@@ -11,16 +11,19 @@ import com.ecommerce.notification.exception.NotificationDeliveryException;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
-import lombok.RequiredArgsConstructor;
 
 @Service
-@RequiredArgsConstructor
 public class EmailService {
 
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
+    private final String fromAddress;
 
-    @Value("${notification.email.from:}")
-    private String fromAddress;
+    public EmailService(
+            ObjectProvider<JavaMailSender> mailSenderProvider,
+            @Value("${notification.email.from:}") String fromAddress) {
+        this.mailSenderProvider = mailSenderProvider;
+        this.fromAddress = fromAddress;
+    }
 
     public void send(String recipient, String subject, String body) {
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();

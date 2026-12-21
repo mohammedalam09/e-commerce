@@ -10,16 +10,18 @@ import org.springframework.stereotype.Component;
 
 import com.ecommerce.payment.dto.PaymentEvent;
 
-import lombok.RequiredArgsConstructor;
-
 @Component
-@RequiredArgsConstructor
 public class PaymentProducer {
 
     private final KafkaTemplate<String, PaymentEvent> kafkaTemplate;
+    private final String paymentEventsTopic;
 
-    @Value("${payment.kafka.payment-events-topic}")
-    private String paymentEventsTopic;
+    public PaymentProducer(
+            KafkaTemplate<String, PaymentEvent> kafkaTemplate,
+            @Value("${payment.kafka.payment-events-topic}") String paymentEventsTopic) {
+        this.kafkaTemplate = kafkaTemplate;
+        this.paymentEventsTopic = paymentEventsTopic;
+    }
 
     public void publish(PaymentEvent event) {
         try {

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import com.ecommerce.shipping.dto.CarrierTrackingEvent;
 import com.ecommerce.shipping.dto.CreateShipmentRequest;
 import com.ecommerce.shipping.dto.ShipmentEvent;
+import com.ecommerce.shipping.dto.ShipmentTrackingResponse;
 import com.ecommerce.shipping.dto.UpdateShipmentStatusRequest;
 import com.ecommerce.shipping.entity.Shipment;
 import com.ecommerce.shipping.entity.ShipmentStatus;
@@ -19,14 +20,16 @@ import com.ecommerce.shipping.exception.ShipmentStateException;
 import com.ecommerce.shipping.kafka.ShippingProducer;
 import com.ecommerce.shipping.repository.ShipmentRepository;
 
-import lombok.RequiredArgsConstructor;
-
 @Service
-@RequiredArgsConstructor
 public class ShippingService {
 
     private final ShipmentRepository shipmentRepository;
     private final ShippingProducer shippingProducer;
+
+    public ShippingService(ShipmentRepository shipmentRepository, ShippingProducer shippingProducer) {
+        this.shipmentRepository = shipmentRepository;
+        this.shippingProducer = shippingProducer;
+    }
 
     public Shipment createShipment(CreateShipmentRequest request) {
         if (request.orderItemIds().stream().distinct().count() != request.orderItemIds().size()) {
@@ -64,9 +67,10 @@ public class ShippingService {
         return shipmentRepository.findAllByOrderIdOrderByCreatedAtAsc(orderId);
     }
 
-    public Shipment getShipmentByTrackingNumber(String trackingNumber) {
-        return shipmentRepository.findByTrackingNumber(trackingNumber)
+    public ShipmentTrackingResponse getShipmentByTrackingNumber(String trackingNumber) {
+        Shipment shipment = shipmentRepository.findByTrackingNumber(trackingNumber)
                 .orElseThrow(() -> new ShipmentNotFoundException(trackingNumber));
+        return ShipmentTrackingResponse.from(shipment);
     }
 
     public Shipment updateShipmentStatus(String shipmentId, UpdateShipmentStatusRequest request) {

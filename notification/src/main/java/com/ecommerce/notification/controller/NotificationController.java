@@ -12,24 +12,24 @@ import com.ecommerce.notification.dto.NotificationResponse;
 import com.ecommerce.notification.service.NotificationService;
 
 import jakarta.validation.constraints.Positive;
-import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/notifications")
-@RequiredArgsConstructor
 public class NotificationController {
 
     private final NotificationService notificationService;
 
+    public NotificationController(NotificationService notificationService) {
+        this.notificationService = notificationService;
+    }
+
     @GetMapping("/{customerId}")
     public List<NotificationResponse> getNotifications(@PathVariable @Positive Long customerId) {
-        return notificationService.getNotifications(customerId).stream()
-                .map(NotificationResponse::from)
-                .toList();
+        return notificationService.getNotifications(customerId);
     }
 
     @PutMapping("/{notificationId}/read")
     public NotificationResponse markAsRead(@PathVariable String notificationId) {
-        return NotificationResponse.from(notificationService.markAsRead(notificationId));
+        return notificationService.markAsRead(notificationId);
     }
 }

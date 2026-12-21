@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
+import com.ecommerce.notification.dto.NotificationResponse;
 import com.ecommerce.notification.dto.OrderCreatedEvent;
 import com.ecommerce.notification.entity.Notification;
 import com.ecommerce.notification.entity.NotificationChannel;
@@ -16,10 +17,7 @@ import com.ecommerce.notification.exception.NotificationNotFoundException;
 import com.ecommerce.notification.repository.NotificationRepository;
 import com.ecommerce.notification.repository.NotificationTemplateRepository;
 
-import lombok.RequiredArgsConstructor;
-
 @Service
-@RequiredArgsConstructor
 public class NotificationService {
 
     private static final String ORDER_CREATED = "ORDER_CREATED";
@@ -29,11 +27,24 @@ public class NotificationService {
     private final EmailService emailService;
     private final SmsService smsService;
 
-    public List<Notification> getNotifications(Long customerId) {
-        return notificationRepository.findAllByCustomerIdOrderByCreatedAtDesc(customerId);
+    public NotificationService(
+            NotificationRepository notificationRepository,
+            NotificationTemplateRepository templateRepository,
+            EmailService emailService,
+            SmsService smsService) {
+        this.notificationRepository = notificationRepository;
+        this.templateRepository = templateRepository;
+        this.emailService = emailService;
+        this.smsService = smsService;
     }
 
-    public Notification markAsRead(String notificationId) {
+    public List<NotificationResponse> getNotifications(Long customerId) {
+        return notificationRepository.findAllByCustomerIdOrderByCreatedAtDesc(customerId).stream()
+                .map(NotificationResponse::from)
+                .toList();
+    }
+
+    public NotificationResponse markAsRead(String notificationId) {
         Notification notification = notificationRepository.findById(notificationId)
                 .orElseThrow(() -> new NotificationNotFoundException(notificationId));
         if (!Boolean.TRUE.equals(notification.getRead())) {
@@ -41,7 +52,7 @@ public class NotificationService {
             notification.setReadAt(LocalDateTime.now());
             notification = notificationRepository.save(notification);
         }
-        return notification;
+        return NotificationResponse.from(notification);
     }
 
     public void consumeOrderCreatedEvent(OrderCreatedEvent event) {
