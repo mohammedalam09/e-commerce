@@ -26,7 +26,9 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 
+import com.ecommerce.user.security.RequestUserIdentityFilter;
 import com.ecommerce.user.service.TokenRevocationStore;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
@@ -77,6 +79,8 @@ public class SecurityConfig {
 				.csrf(AbstractHttpConfigurer::disable)
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(authorize -> authorize
+						.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info",
+								"/actuator/prometheus").permitAll()
 						.requestMatchers("/api/auth/signup", "/api/auth/login").permitAll()
 						.requestMatchers("/Users/login", "/Users/login.html").permitAll()
 						.requestMatchers(
@@ -87,6 +91,7 @@ public class SecurityConfig {
 						.requestMatchers("/swagger-ui/**").denyAll()
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults()))
+				.addFilterAfter(new RequestUserIdentityFilter(), BearerTokenAuthenticationFilter.class)
 				.build();
 	}
 }
