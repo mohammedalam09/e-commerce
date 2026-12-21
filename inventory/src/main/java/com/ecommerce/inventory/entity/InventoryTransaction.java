@@ -23,6 +23,8 @@ public class InventoryTransaction {
 
     private Long sellerId;
 
+    private Long warehouseId;
+
     private Long orderId;
 
     private Integer quantity;

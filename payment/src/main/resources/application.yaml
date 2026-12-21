@@ -9,3 +9,25 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    consumer:
+      group-id: payment-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: com.ecommerce.payment.dto
+        spring.json.value.default.type: com.ecommerce.payment.dto.PaymentWebhookRequest
+        spring.json.use.type.headers: false
+
+payment:
+  kafka:
+    payment-events-topic: ${PAYMENT_EVENTS_TOPIC:payment.events}
+    gateway-events-topic: ${PAYMENT_GATEWAY_EVENTS_TOPIC:payment.gateway.events}
+  webhook:
+    secret: ${PAYMENT_WEBHOOK_SECRET:}

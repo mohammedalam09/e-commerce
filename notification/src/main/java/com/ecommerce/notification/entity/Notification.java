@@ -2,19 +2,26 @@ package com.ecommerce.notification.entity;
 
 import java.time.LocalDateTime;
 
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import org.springframework.data.annotation.Id;
 import lombok.Data;
+
 @Document(collection = "notifications")
 @Data
 public class Notification {
-@Id
+
+    @Id
     private String id;
 
+    @Indexed
     private Long customerId;
 
     private String eventType;
+
+    @Indexed(unique = true, sparse = true)
+    private String deliveryKey;
 
     private NotificationChannel channel;
 
@@ -27,6 +34,12 @@ public class Notification {
     private NotificationStatus notificationStatus;
 
     private Integer retryCount;
+
+    private Boolean read;
+
+    private LocalDateTime readAt;
+
+    private String lastError;
 
     private LocalDateTime createdAt;
 
