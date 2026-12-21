@@ -1,0 +1,5 @@
+spring:
+  application:
+    name: notification
+  mongodb:
+    uri: ${NOTIFICATION_MONGODB_URI:mongodb://127.0.0.1:27018/ecommerce_notification}
