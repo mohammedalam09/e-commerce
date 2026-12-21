@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1270" viewBox="0 0 1440 1270" role="img" aria-labelledby="title description">
+  <title id="title">E-commerce high-level architecture and data flow</title>
+  <desc id="description">Customers access application services through the API Gateway. Services register with Eureka and use separate databases. Inventory changes flow through Debezium and Kafka into the Product Service read model. Alloy, Loki, Prometheus, Zipkin, and Grafana provide observability.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#475569"/>
+    </marker>
+    <marker id="blue-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#2563eb"/>
+    </marker>
+    <marker id="orange-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#d97706"/>
+    </marker>
+    <marker id="teal-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#0f766e"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #172033; }
+      .title { font-size: 30px; font-weight: 700; }
+      .section { font-size: 16px; font-weight: 700; letter-spacing: 1.2px; }
+      .label { font-size: 17px; font-weight: 700; }
+      .small { font-size: 14px; fill: #475569; }
+      .tiny { font-size: 13px; fill: #475569; }
+      .box { stroke-width: 2; rx: 12; }
+      .service { fill: #dcfce7; stroke: #16a34a; }
+      .database { fill: #ffedd5; stroke: #ea580c; }
+      .edge { fill: #dbeafe; stroke: #2563eb; }
+      .event { fill: #fef3c7; stroke: #d97706; }
+      .observe { fill: #ccfbf1; stroke: #0f766e; }
+      .actor { fill: #f3e8ff; stroke: #7e22ce; }
+      .line { fill: none; stroke: #475569; stroke-width: 2.2; marker-end: url(#arrow); }
+      .dashed { fill: none; stroke: #64748b; stroke-width: 2; stroke-dasharray: 7 6; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="1440" height="1270" fill="#ffffff"/>
+  <text x="48" y="48" class="title">E-commerce | High-level architecture and data flow</text>
+
+  <rect x="35" y="72" width="1370" height="125" rx="16" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+  <text x="58" y="101" class="section" fill="#1d4ed8">EDGE AND SERVICE DISCOVERY</text>
+  <rect x="75" y="119" width="205" height="54" class="box actor"/>
+  <text x="177" y="143" text-anchor="middle" class="label">Customer / Admin</text>
+  <text x="177" y="162" text-anchor="middle" class="tiny">HTTP request + JWT</text>
+  <rect x="405" y="119" width="240" height="54" class="box edge"/>
+  <text x="525" y="143" text-anchor="middle" class="label">API Gateway</text>
+  <text x="525" y="162" text-anchor="middle" class="tiny">Port 8080 | routing + JWT checks</text>
+  <rect x="1035" y="119" width="260" height="54" class="box edge"/>
+  <text x="1165" y="143" text-anchor="middle" class="label">Eureka Registry</text>
+  <text x="1165" y="162" text-anchor="middle" class="tiny">Port 8761 | service registration / discovery</text>
+  <path d="M280 146H397" class="line"/>
+  <text x="336" y="135" text-anchor="middle" class="tiny">HTTPS</text>
+  <path d="M645 134H1027" class="dashed"/>
+  <path d="M1027 161H652" class="dashed"/>
+  <text x="835" y="127" text-anchor="middle" class="tiny">service lookup</text>
+  <text x="835" y="181" text-anchor="middle" class="tiny">services register with Eureka</text>
+
+  <rect x="35" y="216" width="1370" height="340" rx="16" fill="#f0fdf4" stroke="#22c55e" stroke-width="2"/>
+  <text x="58" y="246" class="section" fill="#15803d">APPLICATION SERVICES</text>
+  <text x="1378" y="246" text-anchor="end" class="tiny">Gateway routes requests to services; service-to-service calls shown below</text>
+
+  <path d="M525 173V208" class="line"/>
+  <text x="548" y="198" class="tiny">routes to registered services</text>
+
+  <rect x="65" y="276" width="260" height="82" class="box service"/>
+  <text x="195" y="311" text-anchor="middle" class="label">User Service</text>
+  <text x="195" y="337" text-anchor="middle" class="small">Signup, login, profiles, addresses</text>
+  <rect x="408" y="276" width="260" height="82" class="box service"/>
+  <text x="538" y="311" text-anchor="middle" class="label">Order Service</text>
+  <text x="538" y="337" text-anchor="middle" class="small">Orders and stock reservation</text>
+  <rect x="750" y="276" width="260" height="82" class="box service"/>
+  <text x="880" y="311" text-anchor="middle" class="label">Cart Service</text>
+  <text x="880" y="337" text-anchor="middle" class="small">Cart APIs (Redis-backed)</text>
+  <rect x="1093" y="276" width="260" height="82" class="box service"/>
+  <text x="1223" y="311" text-anchor="middle" class="label">Product Service</text>
+  <text x="1223" y="337" text-anchor="middle" class="small">Public product-feed read API</text>
+
+  <rect x="65" y="411" width="260" height="82" class="box service"/>
+  <text x="195" y="446" text-anchor="middle" class="label">Inventory Service</text>
+  <text x="195" y="472" text-anchor="middle" class="small">Catalog, stock, reservations</text>
+  <rect x="408" y="411" width="260" height="82" class="box service"/>
+  <text x="538" y="446" text-anchor="middle" class="label">Payment Service</text>
+  <text x="538" y="472" text-anchor="middle" class="small">Payment initiation records</text>
+  <rect x="750" y="411" width="260" height="82" class="box service"/>
+  <text x="880" y="446" text-anchor="middle" class="label">Shipping Service</text>
+  <text x="880" y="472" text-anchor="middle" class="small">Shipment records and status</text>
+  <rect x="1093" y="411" width="260" height="82" class="box service"/>
+  <text x="1223" y="446" text-anchor="middle" class="label">Notification Service</text>
+  <text x="1223" y="472" text-anchor="middle" class="small">Notification queue records</text>
+
+  <path d="M538 358V388H195V403" fill="none" stroke="#2563eb" stroke-width="2.2" marker-end="url(#blue-arrow)"/>
+  <text x="365" y="383" text-anchor="middle" class="tiny" fill="#1d4ed8">reserve / release stock</text>
+
+  <rect x="35" y="580" width="1370" height="232" rx="16" fill="#fff7ed" stroke="#f97316" stroke-width="2"/>
+  <text x="58" y="610" class="section" fill="#c2410c">SERVICE DATA STORES</text>
+  <text x="1378" y="610" text-anchor="end" class="tiny">Separate persistent database per service, except shared Redis</text>
+
+  <path d="M195 358V626" class="line"/>
+  <path d="M538 358V626" class="line"/>
+  <path d="M880 358V626" class="line"/>
+  <path d="M1223 358V626" class="line"/>
+  <path d="M65 452H48V739H57" class="line"/>
+  <path d="M538 493H690V739H675" class="line"/>
+  <path d="M750 452H730V739H742" class="line"/>
+  <path d="M1353 452H1380V739H1361" class="line"/>
+
+  <rect x="65" y="634" width="260" height="58" class="box database"/>
+  <text x="195" y="659" text-anchor="middle" class="label">User PostgreSQL</text>
+  <text x="195" y="679" text-anchor="middle" class="tiny">user accounts and addresses</text>
+  <rect x="408" y="634" width="260" height="58" class="box database"/>
+  <text x="538" y="659" text-anchor="middle" class="label">Order Cassandra</text>
+  <text x="538" y="679" text-anchor="middle" class="tiny">order history and lookup</text>
+  <rect x="750" y="634" width="260" height="58" class="box database"/>
+  <text x="880" y="659" text-anchor="middle" class="label">Redis</text>
+  <text x="880" y="679" text-anchor="middle" class="tiny">cart data and shared JWT revocation</text>
+  <rect x="1093" y="634" width="260" height="58" class="box database"/>
+  <text x="1223" y="659" text-anchor="middle" class="label">Product MongoDB</text>
+  <text x="1223" y="679" text-anchor="middle" class="tiny">product-feed read model</text>
+
+  <rect x="65" y="710" width="260" height="58" class="box database"/>
+  <text x="195" y="735" text-anchor="middle" class="label">Inventory PostgreSQL</text>
+  <text x="195" y="755" text-anchor="middle" class="tiny">logical WAL enabled</text>
+  <rect x="408" y="710" width="260" height="58" class="box database"/>
+  <text x="538" y="735" text-anchor="middle" class="label">Payment MySQL</text>
+  <text x="538" y="755" text-anchor="middle" class="tiny">payment service data</text>
+  <rect x="750" y="710" width="260" height="58" class="box database"/>
+  <text x="880" y="735" text-anchor="middle" class="label">Shipping MySQL</text>
+  <text x="880" y="755" text-anchor="middle" class="tiny">shipment service data</text>
+  <rect x="1093" y="710" width="260" height="58" class="box database"/>
+  <text x="1223" y="735" text-anchor="middle" class="label">Notification MySQL</text>
+  <text x="1223" y="755" text-anchor="middle" class="tiny">notification service data</text>
+  <rect x="35" y="830" width="1370" height="135" rx="16" fill="#fffbeb" stroke="#f59e0b" stroke-width="2"/>
+  <text x="58" y="860" class="section" fill="#b45309">INVENTORY CDC: DATABASE CHANGES UPDATE THE PRODUCT READ MODEL</text>
+  <rect x="75" y="884" width="250" height="56" class="box database"/>
+  <text x="200" y="908" text-anchor="middle" class="label">Inventory PostgreSQL</text>
+  <text x="200" y="928" text-anchor="middle" class="tiny">source table changes (logical WAL)</text>
+  <rect x="440" y="884" width="220" height="56" class="box event"/>
+  <text x="550" y="908" text-anchor="middle" class="label">Debezium Connect</text>
+  <text x="550" y="928" text-anchor="middle" class="tiny">captures change events</text>
+  <rect x="775" y="884" width="190" height="56" class="box event"/>
+  <text x="870" y="908" text-anchor="middle" class="label">Kafka</text>
+  <text x="870" y="928" text-anchor="middle" class="tiny">event stream</text>
+  <rect x="1080" y="884" width="260" height="56" class="box service"/>
+  <text x="1210" y="908" text-anchor="middle" class="label">Product Service</text>
+  <text x="1210" y="928" text-anchor="middle" class="tiny">projects events into MongoDB</text>
+  <path d="M325 912H432" fill="none" stroke="#d97706" stroke-width="2.4" marker-end="url(#orange-arrow)"/>
+  <path d="M660 912H767" fill="none" stroke="#d97706" stroke-width="2.4" marker-end="url(#orange-arrow)"/>
+  <path d="M965 912H1072" fill="none" stroke="#d97706" stroke-width="2.4" marker-end="url(#orange-arrow)"/>
+
+  <rect x="35" y="983" width="1370" height="247" rx="16" fill="#f0fdfa" stroke="#14b8a6" stroke-width="2"/>
+  <text x="58" y="1013" class="section" fill="#0f766e">OBSERVABILITY</text>
+  <text x="1378" y="1013" text-anchor="end" class="tiny">Application and container telemetry is collected and explored in Grafana</text>
+
+  <rect x="80" y="1044" width="260" height="62" class="box service"/>
+  <text x="210" y="1069" text-anchor="middle" class="label">Spring services</text>
+  <text x="210" y="1090" text-anchor="middle" class="tiny">stdout / stderr logs</text>
+  <rect x="450" y="1044" width="220" height="62" class="box observe"/>
+  <text x="560" y="1069" text-anchor="middle" class="label">Alloy</text>
+  <text x="560" y="1090" text-anchor="middle" class="tiny">discovers Docker logs</text>
+  <rect x="790" y="1044" width="220" height="62" class="box observe"/>
+  <text x="900" y="1069" text-anchor="middle" class="label">Loki</text>
+  <text x="900" y="1090" text-anchor="middle" class="tiny">log storage and search</text>
+  <path d="M340 1075H442" fill="none" stroke="#0f766e" stroke-width="2.3" marker-end="url(#teal-arrow)"/>
+  <path d="M670 1075H782" fill="none" stroke="#0f766e" stroke-width="2.3" marker-end="url(#teal-arrow)"/>
+  <path d="M1010 1075H1180V1167" fill="none" stroke="#0f766e" stroke-width="2.3" marker-end="url(#teal-arrow)"/>
+
+  <rect x="80" y="1140" width="260" height="62" class="box service"/>
+  <text x="210" y="1165" text-anchor="middle" class="label">Spring services</text>
+  <text x="210" y="1186" text-anchor="middle" class="tiny">metrics + distributed traces</text>
+  <rect x="450" y="1130" width="220" height="54" class="box observe"/>
+  <text x="560" y="1153" text-anchor="middle" class="label">Prometheus</text>
+  <text x="560" y="1173" text-anchor="middle" class="tiny">scrapes Actuator metrics</text>
+  <rect x="790" y="1140" width="220" height="62" class="box observe"/>
+  <text x="900" y="1165" text-anchor="middle" class="label">Zipkin</text>
+  <text x="900" y="1186" text-anchor="middle" class="tiny">distributed trace storage</text>
+  <rect x="1180" y="1138" width="190" height="64" class="box observe"/>
+  <text x="1275" y="1165" text-anchor="middle" class="label">Grafana</text>
+  <text x="1275" y="1186" text-anchor="middle" class="tiny">dashboards and queries</text>
+  <path d="M340 1152H442" fill="none" stroke="#0f766e" stroke-width="2.3" marker-end="url(#teal-arrow)"/>
+  <path d="M340 1185H782" fill="none" stroke="#0f766e" stroke-width="2.3" marker-end="url(#teal-arrow)"/>
+  <path d="M560 1130V1120H1275V1130" fill="none" stroke="#0f766e" stroke-width="2.3" marker-end="url(#teal-arrow)"/>
+  <path d="M1010 1171H1172" fill="none" stroke="#0f766e" stroke-width="2.3" marker-end="url(#teal-arrow)"/>
+
+  <text x="48" y="1252" class="tiny">Solid arrows show application/data flow. Dashed arrows show service discovery or shared infrastructure relationships.</text>
+</svg>

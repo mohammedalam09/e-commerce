@@ -1,81 +1,7 @@
 services:
-  postgres:
-    image: postgres:18
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-ecommerce_users}
-      POSTGRES_USER: ${POSTGRES_USER:-ecommerce}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-    ports:
-      - "5433:5432"
-    volumes:
-      - postgres-data:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    restart: unless-stopped
-
-  redis:
-    image: redis:8-alpine
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - redis-data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    restart: unless-stopped
-
-  discovery-service:
-    build:
-      context: ./discovery-service
-      dockerfile_inline: |
-        FROM maven:3.9-eclipse-temurin-25
-        WORKDIR /workspace
-        COPY pom.xml ./
-        COPY src/ src/
-        RUN mvn -B -DskipTests package
-        WORKDIR /app
-        RUN cp /workspace/target/discovery-service-*.jar /app/app.jar
-        EXPOSE 8761
-        ENTRYPOINT ["java", "-jar", "app.jar"]
-    ports:
-      - "8761:8761"
-    restart: unless-stopped
-
-  user-service:
-    build:
-      context: ./user-service
-      dockerfile_inline: |
-        FROM maven:3.9-eclipse-temurin-25
-        WORKDIR /workspace
-        COPY pom.xml ./
-        COPY src/ src/
-        RUN mvn -B -DskipTests package
-        WORKDIR /app
-        RUN cp /workspace/target/user-service-*.jar /app/app.jar
-        EXPOSE 8081
-        ENTRYPOINT ["java", "-jar", "app.jar"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-      discovery-service:
-        condition: service_started
-      redis:
-        condition: service_healthy
-    environment:
-      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-ecommerce_users}
-      DB_USERNAME: ${POSTGRES_USER:-ecommerce}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
-    restart: unless-stopped
-
+  # Application and platform services
   api-gateway:
+    mem_limit: 200m
     build:
       context: ./api-gateway
       dockerfile_inline: |
@@ -91,12 +17,598 @@ services:
     depends_on:
       discovery-service:
         condition: service_started
+      zipkin:
+        condition: service_started
+      prometheus:
+        condition: service_started
+      loki:
+        condition: service_started
+      alloy:
+        condition: service_started
+      grafana:
+        condition: service_started
     environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
     ports:
       - "8080:8080"
     restart: unless-stopped
 
+  discovery-service:
+    mem_limit: 200m
+    build:
+      context: ./discovery-service
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/discovery-service-*.jar /app/app.jar
+        EXPOSE 8761
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    ports:
+      - "8761:8761"
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    restart: unless-stopped
+
+  user-service:
+    mem_limit: 200m
+    build:
+      context: ./user-service
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/user-service-*.jar /app/app.jar
+        EXPOSE 8081
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    depends_on:
+      user-service-db:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
+      DB_URL: jdbc:postgresql://user-service-db:5432/${USER_DB_NAME:-ecommerce_users}
+      DB_USERNAME: ${USER_DB_ADMIN:-ecommerce}
+      DB_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    restart: unless-stopped
+
+  order-service:
+    mem_limit: 200m
+    build:
+      context: ./order-service
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/order-service-*.jar /app/app.jar
+        EXPOSE 8082
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    depends_on:
+      order-service-db:
+        condition: service_healthy
+      inventory-service:
+        condition: service_started
+      discovery-service:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
+      ORDER_CASSANDRA_CONTACT_POINTS: order-service-db
+      ORDER_CASSANDRA_PORT: 9042
+      ORDER_CASSANDRA_KEYSPACE: ${ORDER_CASSANDRA_KEYSPACE:-ecommerce_orders}
+      ORDER_CASSANDRA_LOCAL_DATACENTER: datacenter1
+      INVENTORY_SERVICE_TOKEN: ${INVENTORY_SERVICE_TOKEN:?Set INVENTORY_SERVICE_TOKEN in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    restart: unless-stopped
+
+  cart-service:
+    mem_limit: 200m
+    build:
+      context: ./cart-service
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/cart-service-*.jar /app/app.jar
+        EXPOSE 8083
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    restart: unless-stopped
+
+  product-service:
+    mem_limit: 200m
+    build:
+      context: ./product-service
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/product-service-*.jar /app/app.jar
+        EXPOSE 8084
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    depends_on:
+      product-service-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      debezium-register:
+        condition: service_completed_successfully
+      discovery-service:
+        condition: service_started
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
+      PRODUCT_MONGO_URI: mongodb://${PRODUCT_DB_ADMIN:-ecommerce}:${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD in .env}@product-service-db:27017/${PRODUCT_DB_NAME:-ecommerce_products}?authSource=admin&uuidRepresentation=standard
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    restart: unless-stopped
+
+  inventory-service:
+    mem_limit: 200m
+    build:
+      context: ./inventory-service
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/inventory-service-*.jar /app/app.jar
+        EXPOSE 8085
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    depends_on:
+      inventory-service-db:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
+      INVENTORY_DB_URL: jdbc:postgresql://inventory-service-db:5432/${INVENTORY_DB_NAME:-ecommerce_inventory}
+      INVENTORY_DB_USERNAME: ${INVENTORY_DB_ADMIN:-ecommerce}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
+      INVENTORY_SERVICE_TOKEN: ${INVENTORY_SERVICE_TOKEN:?Set INVENTORY_SERVICE_TOKEN in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    restart: unless-stopped
+
+  payment-service:
+    mem_limit: 200m
+    build:
+      context: ./payment-service
+      dockerfile: Dockerfile
+    depends_on:
+      payment-service-db:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
+      PAYMENT_DB_URL: jdbc:mysql://payment-service-db:3306/${PAYMENT_DB_NAME:-ecommerce_payment}
+      PAYMENT_DB_USERNAME: ${PAYMENT_DB_ADMIN:-ecommerce}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    ports:
+      - "8086:8086"
+    restart: unless-stopped
+
+  shipping-service:
+    mem_limit: 200m
+    build:
+      context: ./shipping-service
+      dockerfile: Dockerfile
+    depends_on:
+      shipping-service-db:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
+      SHIPPING_DB_URL: jdbc:mysql://shipping-service-db:3306/${SHIPPING_DB_NAME:-ecommerce_shipping}
+      SHIPPING_DB_USERNAME: ${SHIPPING_DB_ADMIN:-ecommerce}
+      SHIPPING_DB_PASSWORD: ${SHIPPING_DB_PASSWORD:?Set SHIPPING_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    ports:
+      - "8087:8087"
+    restart: unless-stopped
+
+  notification-service:
+    mem_limit: 200m
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    depends_on:
+      notification-service-db:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
+      NOTIFICATION_DB_URL: jdbc:mysql://notification-service-db:3306/${NOTIFICATION_DB_NAME:-ecommerce_notification}
+      NOTIFICATION_DB_USERNAME: ${NOTIFICATION_DB_ADMIN:-ecommerce}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    ports:
+      - "8088:8088"
+    restart: unless-stopped
+
+  # Database services
+  user-service-db:
+    mem_limit: 200m
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${USER_DB_NAME:-ecommerce_users}
+      POSTGRES_USER: ${USER_DB_ADMIN:-ecommerce}
+      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD in .env}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  order-service-db:
+    mem_limit: 2g
+    image: cassandra:5.0
+    environment:
+      CASSANDRA_CLUSTER_NAME: ecommerce-orders
+      CASSANDRA_DC: datacenter1
+      CASSANDRA_RACK: rack1
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      MAX_HEAP_SIZE: ${CASSANDRA_MAX_HEAP_SIZE:-512M}
+      HEAP_NEWSIZE: ${CASSANDRA_HEAP_NEWSIZE:-100M}
+      JVM_EXTRA_OPTS: ${CASSANDRA_JVM_EXTRA_OPTS:--XX:MaxDirectMemorySize=512M}
+    ports:
+      - "9042:9042"
+    volumes:
+      - order-cassandra-data:/var/lib/cassandra
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'DESCRIBE CLUSTER' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    restart: unless-stopped
+
+  product-service-db:
+    mem_limit: 512m
+    image: mongo:8
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${PRODUCT_DB_ADMIN:-ecommerce}
+      MONGO_INITDB_ROOT_PASSWORD: ${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD in .env}
+    ports:
+      - "27017:27017"
+    volumes:
+      - product-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  inventory-service-db:
+    mem_limit: 200m
+    image: postgres:18
+    command: ["postgres", "-c", "wal_level=logical"]
+    environment:
+      POSTGRES_DB: ${INVENTORY_DB_NAME:-ecommerce_inventory}
+      POSTGRES_USER: ${INVENTORY_DB_ADMIN:-ecommerce}
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
+    ports:
+      - "5436:5432"
+    volumes:
+      - inventory-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  payment-service-db:
+    mem_limit: 512m
+    image: mysql:8.4
+    command: ["--innodb-buffer-pool-size=64M", "--max-connections=20", "--performance-schema=OFF"]
+    environment:
+      MYSQL_DATABASE: ${PAYMENT_DB_NAME:-ecommerce_payment}
+      MYSQL_USER: ${PAYMENT_DB_ADMIN:-ecommerce}
+      MYSQL_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${PAYMENT_DB_ROOT_PASSWORD:?Set PAYMENT_DB_ROOT_PASSWORD in .env}
+    ports:
+      - "3307:3306"
+    volumes:
+      - payment-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+
+  shipping-service-db:
+    mem_limit: 512m
+    image: mysql:8.4
+    command: ["--innodb-buffer-pool-size=64M", "--max-connections=20", "--performance-schema=OFF"]
+    environment:
+      MYSQL_DATABASE: ${SHIPPING_DB_NAME:-ecommerce_shipping}
+      MYSQL_USER: ${SHIPPING_DB_ADMIN:-ecommerce}
+      MYSQL_PASSWORD: ${SHIPPING_DB_PASSWORD:?Set SHIPPING_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${SHIPPING_DB_ROOT_PASSWORD:?Set SHIPPING_DB_ROOT_PASSWORD in .env}
+    ports:
+      - "3308:3306"
+    volumes:
+      - shipping-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+
+  notification-service-db:
+    mem_limit: 512m
+    image: mysql:8.4
+    command: ["--innodb-buffer-pool-size=64M", "--max-connections=20", "--performance-schema=OFF"]
+    environment:
+      MYSQL_DATABASE: ${NOTIFICATION_DB_NAME:-ecommerce_notification}
+      MYSQL_USER: ${NOTIFICATION_DB_ADMIN:-ecommerce}
+      MYSQL_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${NOTIFICATION_DB_ROOT_PASSWORD:?Set NOTIFICATION_DB_ROOT_PASSWORD in .env}
+    ports:
+      - "3309:3306"
+    volumes:
+      - notification-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+
+  kafka:
+    mem_limit: 768m
+    image: apache/kafka:4.1.1
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 1
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx384m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+
+  debezium-connect:
+    mem_limit: 200m
+    image: quay.io/debezium/connect:3.2.0.Final
+    depends_on:
+      kafka:
+        condition: service_healthy
+      inventory-service-db:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: 1
+      CONFIG_STORAGE_TOPIC: debezium-connect-configs
+      OFFSET_STORAGE_TOPIC: debezium-connect-offsets
+      STATUS_STORAGE_TOPIC: debezium-connect-status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: -Xms32m -Xmx64m
+    restart: unless-stopped
+
+  debezium-register:
+    mem_limit: 200m
+    image: python:3.13-alpine
+    depends_on:
+      debezium-connect:
+        condition: service_started
+    environment:
+      CONNECT_URL: http://debezium-connect:8083
+      INVENTORY_DB_NAME: ${INVENTORY_DB_NAME:-ecommerce_inventory}
+      INVENTORY_DB_USERNAME: ${INVENTORY_DB_ADMIN:-ecommerce}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
+    volumes:
+      - ./infrastructure/debezium/register-inventory-connector.py:/opt/register-inventory-connector.py:ro
+    command: ["python", "/opt/register-inventory-connector.py"]
+    restart: on-failure
+
+  # Cache and temporary storage
+  redis:
+    mem_limit: 200m
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Observability services
+  zipkin:
+    mem_limit: 512m
+    image: openzipkin/zipkin:3.5
+    environment:
+      JAVA_OPTS: -Xms128m -Xmx256m
+    ports:
+      - "127.0.0.1:9411:9411"
+    restart: unless-stopped
+
+  prometheus:
+    mem_limit: 200m
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./infrastructure/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+
+  loki:
+    mem_limit: 200m
+    image: grafana/loki:3.5.0
+    command:
+      - -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./infrastructure/observability/loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+
+  alloy:
+    mem_limit: 200m
+    image: grafana/alloy:v1.8.3
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./infrastructure/observability/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+  grafana:
+    mem_limit: 512m
+    image: grafana/grafana:11.6.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infrastructure/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+      - loki
+      - zipkin
+    restart: unless-stopped
+
 volumes:
   postgres-data:
+  order-cassandra-data:
+  product-mongo-data:
+  inventory-postgres-data:
+  payment-mysql-data:
+  shipping-mysql-data:
+  notification-mysql-data:
+  kafka-data:
   redis-data:
+  prometheus-data:
+  loki-data:
+  alloy-data:
+  grafana-data:
