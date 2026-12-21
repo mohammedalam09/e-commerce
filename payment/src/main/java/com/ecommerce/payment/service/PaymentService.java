@@ -24,16 +24,24 @@ import com.ecommerce.payment.repository.PaymentRepository;
 import com.ecommerce.payment.repository.PaymentTransactionRepository;
 import com.ecommerce.payment.repository.RefundRepository;
 
-import lombok.RequiredArgsConstructor;
-
 @Service
-@RequiredArgsConstructor
 public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final PaymentTransactionRepository transactionRepository;
     private final RefundRepository refundRepository;
     private final PaymentProducer paymentProducer;
+
+    public PaymentService(
+            PaymentRepository paymentRepository,
+            PaymentTransactionRepository transactionRepository,
+            RefundRepository refundRepository,
+            PaymentProducer paymentProducer) {
+        this.paymentRepository = paymentRepository;
+        this.transactionRepository = transactionRepository;
+        this.refundRepository = refundRepository;
+        this.paymentProducer = paymentProducer;
+    }
 
     @Transactional
     public PaymentResponse initiatePayment(InitiatePaymentRequest request) {

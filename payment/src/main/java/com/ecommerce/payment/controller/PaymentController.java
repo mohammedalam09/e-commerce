@@ -1,7 +1,5 @@
 package com.ecommerce.payment.controller;
 
-import java.net.URI;
-
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,13 +18,11 @@ import com.ecommerce.payment.service.PaymentWebhookVerifier;
 
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
-import lombok.RequiredArgsConstructor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
 @RequestMapping("/payments")
-@RequiredArgsConstructor
 public class PaymentController {
 
     private final PaymentService paymentService;
@@ -34,11 +30,21 @@ public class PaymentController {
     private final ObjectMapper objectMapper;
     private final Validator validator;
 
+    public PaymentController(
+            PaymentService paymentService,
+            PaymentWebhookVerifier webhookVerifier,
+            ObjectMapper objectMapper,
+            Validator validator) {
+        this.paymentService = paymentService;
+        this.webhookVerifier = webhookVerifier;
+        this.objectMapper = objectMapper;
+        this.validator = validator;
+    }
+
     @PostMapping("/initiate")
     public ResponseEntity<PaymentResponse> initiatePayment(
             @Valid @RequestBody InitiatePaymentRequest request) {
-        PaymentResponse response = paymentService.initiatePayment(request);
-        return ResponseEntity.created(URI.create("/payments/" + response.paymentId())).body(response);
+        return ResponseEntity.ok(paymentService.initiatePayment(request));
     }
 
     @GetMapping("/{paymentId}")

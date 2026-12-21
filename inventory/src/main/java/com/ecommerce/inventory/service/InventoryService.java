@@ -8,7 +8,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ecommerce.inventory.dto.InventoryRequest;
+import com.ecommerce.inventory.dto.InventoryResponse;
+import com.ecommerce.inventory.dto.StockResponse;
 import com.ecommerce.inventory.dto.StockReservationRequest;
+import com.ecommerce.inventory.dto.StockReservationResponse;
 import com.ecommerce.inventory.entity.Inventory;
 import com.ecommerce.inventory.entity.InventoryTransaction;
 import com.ecommerce.inventory.entity.InventoryTransactionType;
@@ -22,15 +25,21 @@ import com.ecommerce.inventory.repository.InventoryRepository;
 import com.ecommerce.inventory.repository.InventoryTransactionRepository;
 import com.ecommerce.inventory.repository.StockReservationRepository;
 
-import lombok.RequiredArgsConstructor;
-
 @Service
-@RequiredArgsConstructor
 public class InventoryService {
 
 	private final InventoryRepository inventoryRepository;
 	private final InventoryTransactionRepository transactionRepository;
 	private final StockReservationRepository reservationRepository;
+
+	public InventoryService(
+			InventoryRepository inventoryRepository,
+			InventoryTransactionRepository transactionRepository,
+			StockReservationRepository reservationRepository) {
+		this.inventoryRepository = inventoryRepository;
+		this.transactionRepository = transactionRepository;
+		this.reservationRepository = reservationRepository;
+	}
 
 	@Transactional
 	public Inventory addStock(InventoryRequest request) {
@@ -49,12 +58,12 @@ public class InventoryService {
 	}
 
 	@Transactional(readOnly = true)
-	public Long getAvailableStock(String productId) {
-		return inventoryRepository.sumAvailableQuantityByProductId(productId);
+	public StockResponse getAvailableStock(String productId) {
+		return new StockResponse(productId, inventoryRepository.sumAvailableQuantityByProductId(productId));
 	}
 
 	@Transactional
-	public Inventory updateStock(InventoryRequest request) {
+	public InventoryResponse updateStock(InventoryRequest request) {
 		Inventory inventory = getInventoryForUpdate(
 				request.productId(), request.sellerId(), request.warehouseId());
 		int difference = Math.abs(request.quantity() - inventory.getAvailableQuantity());
@@ -67,11 +76,11 @@ public class InventoryService {
 				difference,
 				InventoryTransactionType.STOCK_ADJUSTED,
 				"Available stock set to " + request.quantity());
-		return inventory;
+		return InventoryResponse.from(inventory);
 	}
 
 	@Transactional
-	public StockReservation reserveStock(StockReservationRequest request) {
+	public StockReservationResponse reserveStock(StockReservationRequest request) {
 		Inventory inventory = getInventoryForUpdate(
 				request.productId(), request.sellerId(), request.warehouseId());
 		if (inventory.getAvailableQuantity() < request.quantity()) {
@@ -96,7 +105,7 @@ public class InventoryService {
 		reservationRepository.save(reservation);
 		recordTransaction(inventory, request.orderId(), request.quantity(),
 				InventoryTransactionType.STOCK_RESERVED, "Stock reserved");
-		return reservation;
+		return StockReservationResponse.from(reservation);
 	}
 
 	@Transactional
