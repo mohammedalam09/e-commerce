@@ -26,6 +26,8 @@ public class StockReservation {
 
     private Long sellerId;
 
+    private Long warehouseId;
+
     private Integer quantity;
 
     @Enumerated(EnumType.STRING)

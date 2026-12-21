@@ -42,6 +42,8 @@ spring:
               uri: lb://INVENTORY-SERVICE
               predicates:
                 - Path=/api/inventory/**
+              filters:
+                - StripPrefix=1
             - id: payment
               uri: lb://PAYMENT-SERVICE
               predicates:

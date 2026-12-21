@@ -8,7 +8,8 @@ import lombok.Data;
 @Document(collection = "notification_templates")
 @Data
 public class NotificationTemplate {
-@Id
+
+    @Id
     private String id;
 
     private String templateName;
