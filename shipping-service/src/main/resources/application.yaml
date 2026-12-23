@@ -2,8 +2,8 @@ spring:
   application:
     name: shipping-service
   datasource:
-    url: ${SHIPPING_DB_URL:jdbc:mysql://localhost:3308/ecommerce_shipping}
-    username: ${SHIPPING_DB_USERNAME:ecommerce}
+    url: ${SHIPPING_DB_URL:jdbc:mysql://localhost:3307/ecommerce_shipping}
+    username: ${SHIPPING_DB_USERNAME:shipping_service}
     password: ${SHIPPING_DB_PASSWORD}
   jpa:
     hibernate:

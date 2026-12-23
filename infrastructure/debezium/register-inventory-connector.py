@@ -9,7 +9,7 @@ connect_url = os.environ.get("CONNECT_URL", "http://debezium-connect:8083")
 connector_name = "inventory-products-cdc"
 configuration = {
     "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
-    "database.hostname": "inventory-service-db",
+    "database.hostname": "postgres-db",
     "database.port": "5432",
     "database.user": os.environ["INVENTORY_DB_USERNAME"],
     "database.password": os.environ["INVENTORY_DB_PASSWORD"],

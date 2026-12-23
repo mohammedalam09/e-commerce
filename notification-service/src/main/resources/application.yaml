@@ -2,8 +2,8 @@ spring:
   application:
     name: notification-service
   datasource:
-    url: ${NOTIFICATION_DB_URL:jdbc:mysql://localhost:3309/ecommerce_notification}
-    username: ${NOTIFICATION_DB_USERNAME:ecommerce}
+    url: ${NOTIFICATION_DB_URL:jdbc:mysql://localhost:3307/ecommerce_notification}
+    username: ${NOTIFICATION_DB_USERNAME:notification_service}
     password: ${NOTIFICATION_DB_PASSWORD}
   jpa:
     hibernate:

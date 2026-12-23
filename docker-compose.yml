@@ -1,3 +1,10 @@
+x-spring-actuator-healthcheck: &spring-actuator-healthcheck
+  test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/9000; printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; grep -q UP <&3'"]
+  interval: 10s
+  timeout: 5s
+  retries: 15
+  start_period: 45s
+
 services:
   # Application and platform services
   api-gateway:
@@ -35,6 +42,7 @@ services:
       TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
     ports:
       - "8080:8080"
+    healthcheck: *spring-actuator-healthcheck
     restart: unless-stopped
 
   discovery-service:
@@ -53,6 +61,7 @@ services:
         ENTRYPOINT ["java", "-jar", "app.jar"]
     ports:
       - "8761:8761"
+    healthcheck: *spring-actuator-healthcheck
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
@@ -74,17 +83,18 @@ services:
         EXPOSE 8081
         ENTRYPOINT ["java", "-jar", "app.jar"]
     depends_on:
-      user-service-db:
+      postgres-db:
         condition: service_healthy
       discovery-service:
         condition: service_started
       redis:
         condition: service_healthy
+    healthcheck: *spring-actuator-healthcheck
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
-      DB_URL: jdbc:postgresql://user-service-db:5432/${USER_DB_NAME:-ecommerce_users}
-      DB_USERNAME: ${USER_DB_ADMIN:-ecommerce}
-      DB_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD in .env}
+      DB_URL: jdbc:postgresql://postgres-db:5432/${USER_DB_NAME:-ecommerce_users}
+      DB_USERNAME: ${USER_SERVICE_DB_USER:-user_service}
+      DB_PASSWORD: ${USER_SERVICE_DB_PASSWORD:?Set USER_SERVICE_DB_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -116,6 +126,7 @@ services:
         condition: service_started
       redis:
         condition: service_healthy
+    healthcheck: *spring-actuator-healthcheck
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
       ORDER_CASSANDRA_CONTACT_POINTS: order-service-db
@@ -150,6 +161,7 @@ services:
         condition: service_healthy
       discovery-service:
         condition: service_started
+    healthcheck: *spring-actuator-healthcheck
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
       REDIS_HOST: redis
@@ -183,9 +195,13 @@ services:
         condition: service_completed_successfully
       discovery-service:
         condition: service_started
+    healthcheck: *spring-actuator-healthcheck
     environment:
-      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
-      PRODUCT_MONGO_URI: mongodb://${PRODUCT_DB_ADMIN:-ecommerce}:${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD in .env}@product-service-db:27017/${PRODUCT_DB_NAME:-ecommerce_products}?authSource=admin&uuidRepresentation=standard
+      JAVA_TOOL_OPTIONS: >-
+        -XX:MaxRAMPercentage=60
+        -XX:InitialRAMPercentage=25
+#        -Dspring.data.mongodb.uri=mongodb://${PRODUCT_DB_ADMIN:-ecommerce}:${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD in .env}@product-service-db:27017/${PRODUCT_DB_NAME:-ecommerce_products}?authSource=admin&uuidRepresentation=standard
+      SPRING_MONGODB_URI: mongodb://${PRODUCT_DB_ADMIN:-ecommerce}:${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD in .env}@product-service-db:27017/${PRODUCT_DB_NAME:-ecommerce_products}?authSource=admin&uuidRepresentation=standard
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
@@ -207,16 +223,17 @@ services:
         EXPOSE 8085
         ENTRYPOINT ["java", "-jar", "app.jar"]
     depends_on:
-      inventory-service-db:
+      postgres-db:
         condition: service_healthy
       discovery-service:
         condition: service_started
       redis:
         condition: service_healthy
+    healthcheck: *spring-actuator-healthcheck
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
-      INVENTORY_DB_URL: jdbc:postgresql://inventory-service-db:5432/${INVENTORY_DB_NAME:-ecommerce_inventory}
-      INVENTORY_DB_USERNAME: ${INVENTORY_DB_ADMIN:-ecommerce}
+      INVENTORY_DB_URL: jdbc:postgresql://postgres-db:5432/${INVENTORY_DB_NAME:-ecommerce_inventory}
+      INVENTORY_DB_USERNAME: ${INVENTORY_DB_USER:-${INVENTORY_DB_ADMIN:-inventory_service}}
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
       INVENTORY_SERVICE_TOKEN: ${INVENTORY_SERVICE_TOKEN:?Set INVENTORY_SERVICE_TOKEN in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
@@ -233,16 +250,17 @@ services:
       context: ./payment-service
       dockerfile: Dockerfile
     depends_on:
-      payment-service-db:
+      mysql-db:
         condition: service_healthy
       discovery-service:
         condition: service_started
       redis:
         condition: service_healthy
+    healthcheck: *spring-actuator-healthcheck
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
-      PAYMENT_DB_URL: jdbc:mysql://payment-service-db:3306/${PAYMENT_DB_NAME:-ecommerce_payment}
-      PAYMENT_DB_USERNAME: ${PAYMENT_DB_ADMIN:-ecommerce}
+      PAYMENT_DB_URL: jdbc:mysql://mysql-db:3306/${PAYMENT_DB_NAME:-ecommerce_payment}
+      PAYMENT_DB_USERNAME: ${PAYMENT_DB_USER:-payment_service}
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       REDIS_HOST: redis
@@ -260,16 +278,17 @@ services:
       context: ./shipping-service
       dockerfile: Dockerfile
     depends_on:
-      shipping-service-db:
+      mysql-db:
         condition: service_healthy
       discovery-service:
         condition: service_started
       redis:
         condition: service_healthy
+    healthcheck: *spring-actuator-healthcheck
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
-      SHIPPING_DB_URL: jdbc:mysql://shipping-service-db:3306/${SHIPPING_DB_NAME:-ecommerce_shipping}
-      SHIPPING_DB_USERNAME: ${SHIPPING_DB_ADMIN:-ecommerce}
+      SHIPPING_DB_URL: jdbc:mysql://mysql-db:3306/${SHIPPING_DB_NAME:-ecommerce_shipping}
+      SHIPPING_DB_USERNAME: ${SHIPPING_DB_USER:-shipping_service}
       SHIPPING_DB_PASSWORD: ${SHIPPING_DB_PASSWORD:?Set SHIPPING_DB_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       REDIS_HOST: redis
@@ -287,16 +306,17 @@ services:
       context: ./notification-service
       dockerfile: Dockerfile
     depends_on:
-      notification-service-db:
+      mysql-db:
         condition: service_healthy
       discovery-service:
         condition: service_started
       redis:
         condition: service_healthy
+    healthcheck: *spring-actuator-healthcheck
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
-      NOTIFICATION_DB_URL: jdbc:mysql://notification-service-db:3306/${NOTIFICATION_DB_NAME:-ecommerce_notification}
-      NOTIFICATION_DB_USERNAME: ${NOTIFICATION_DB_ADMIN:-ecommerce}
+      NOTIFICATION_DB_URL: jdbc:mysql://mysql-db:3306/${NOTIFICATION_DB_NAME:-ecommerce_notification}
+      NOTIFICATION_DB_USERNAME: ${NOTIFICATION_DB_USER:-notification_service}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       REDIS_HOST: redis
@@ -309,22 +329,33 @@ services:
     restart: unless-stopped
 
   # Database services
-  user-service-db:
+  postgres-db:
     mem_limit: 200m
     image: postgres:18
+    entrypoint: ["/bin/bash", "/opt/start-postgres.sh"]
     environment:
       POSTGRES_DB: ${USER_DB_NAME:-ecommerce_users}
-      POSTGRES_USER: ${USER_DB_ADMIN:-ecommerce}
-      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD in .env}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?Set POSTGRES_ADMIN_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+      INVENTORY_DB_NAME: ${INVENTORY_DB_NAME:-ecommerce_inventory}
+      USER_SERVICE_DB_USER: ${USER_SERVICE_DB_USER:-user_service}
+      USER_SERVICE_DB_PASSWORD: ${USER_SERVICE_DB_PASSWORD:?Set USER_SERVICE_DB_PASSWORD in .env}
+      INVENTORY_DB_USER: ${INVENTORY_DB_USER:-inventory_service}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
     ports:
       - "5433:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
+      - ./infrastructure/postgres/start-postgres.sh:/opt/start-postgres.sh:ro
+      - ./infrastructure/postgres/create-inventory.sql:/opt/create-inventory.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test:
+        - CMD-SHELL
+        - PGPASSWORD="$${POSTGRES_PASSWORD}" psql -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -Atqc 'SELECT 1' >/dev/null && PGPASSWORD="$${POSTGRES_PASSWORD}" psql -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${INVENTORY_DB_NAME}" -Atqc 'SELECT 1' >/dev/null
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 30s
     restart: unless-stopped
 
   order-service-db:
@@ -367,82 +398,33 @@ services:
       retries: 10
     restart: unless-stopped
 
-  inventory-service-db:
-    mem_limit: 200m
-    image: postgres:18
-    command: ["postgres", "-c", "wal_level=logical"]
-    environment:
-      POSTGRES_DB: ${INVENTORY_DB_NAME:-ecommerce_inventory}
-      POSTGRES_USER: ${INVENTORY_DB_ADMIN:-ecommerce}
-      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
-    ports:
-      - "5436:5432"
-    volumes:
-      - inventory-postgres-data:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    restart: unless-stopped
-
-  payment-service-db:
+  mysql-db:
     mem_limit: 512m
     image: mysql:8.4
-    command: ["--innodb-buffer-pool-size=64M", "--max-connections=20", "--performance-schema=OFF"]
+    command: [ "--innodb-buffer-pool-size=64M", "--max-connections=20", "--performance-schema=OFF" ]
     environment:
-      MYSQL_DATABASE: ${PAYMENT_DB_NAME:-ecommerce_payment}
-      MYSQL_USER: ${PAYMENT_DB_ADMIN:-ecommerce}
-      MYSQL_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in .env}
-      MYSQL_ROOT_PASSWORD: ${PAYMENT_DB_ROOT_PASSWORD:?Set PAYMENT_DB_ROOT_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_USER: ${MYSQL_ADMIN_USER:?Set MYSQL_ADMIN_USER in .env}
+      MYSQL_PASSWORD: ${MYSQL_ADMIN_PASSWORD:?Set MYSQL_ADMIN_PASSWORD in .env}
+
+      PAYMENT_DB_NAME: ${PAYMENT_DB_NAME:-ecommerce_payment}
+      PAYMENT_DB_USER: ${PAYMENT_DB_USER:-payment_service}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in .env}
+
+      SHIPPING_DB_NAME: ${SHIPPING_DB_NAME:-ecommerce_shipping}
+      SHIPPING_DB_USER: ${SHIPPING_DB_USER:-shipping_service}
+      SHIPPING_DB_PASSWORD: ${SHIPPING_DB_PASSWORD:?Set SHIPPING_DB_PASSWORD in .env}
+
+      NOTIFICATION_DB_NAME: ${NOTIFICATION_DB_NAME:-ecommerce_notification}
+      NOTIFICATION_DB_USER: ${NOTIFICATION_DB_USER:-notification_service}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
     ports:
       - "3307:3306"
     volumes:
-      - payment-mysql-data:/var/lib/mysql
+      - mysql-data:/var/lib/mysql
+      - ./infrastructure/mysql/10-create-additional-databases.sh:/docker-entrypoint-initdb.d/10-create-additional-databases.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 15
-      start_period: 30s
-    restart: unless-stopped
-
-  shipping-service-db:
-    mem_limit: 512m
-    image: mysql:8.4
-    command: ["--innodb-buffer-pool-size=64M", "--max-connections=20", "--performance-schema=OFF"]
-    environment:
-      MYSQL_DATABASE: ${SHIPPING_DB_NAME:-ecommerce_shipping}
-      MYSQL_USER: ${SHIPPING_DB_ADMIN:-ecommerce}
-      MYSQL_PASSWORD: ${SHIPPING_DB_PASSWORD:?Set SHIPPING_DB_PASSWORD in .env}
-      MYSQL_ROOT_PASSWORD: ${SHIPPING_DB_ROOT_PASSWORD:?Set SHIPPING_DB_ROOT_PASSWORD in .env}
-    ports:
-      - "3308:3306"
-    volumes:
-      - shipping-mysql-data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 15
-      start_period: 30s
-    restart: unless-stopped
-
-  notification-service-db:
-    mem_limit: 512m
-    image: mysql:8.4
-    command: ["--innodb-buffer-pool-size=64M", "--max-connections=20", "--performance-schema=OFF"]
-    environment:
-      MYSQL_DATABASE: ${NOTIFICATION_DB_NAME:-ecommerce_notification}
-      MYSQL_USER: ${NOTIFICATION_DB_ADMIN:-ecommerce}
-      MYSQL_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
-      MYSQL_ROOT_PASSWORD: ${NOTIFICATION_DB_ROOT_PASSWORD:?Set NOTIFICATION_DB_ROOT_PASSWORD in .env}
-    ports:
-      - "3309:3306"
-    volumes:
-      - notification-mysql-data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      test: [ "CMD-SHELL", "mysqladmin ping -h localhost -u \"$${MYSQL_USER}\" -p\"$${MYSQL_PASSWORD}\" --silent" ]
       interval: 10s
       timeout: 5s
       retries: 15
@@ -479,12 +461,12 @@ services:
     restart: unless-stopped
 
   debezium-connect:
-    mem_limit: 200m
+    mem_limit: 512m
     image: quay.io/debezium/connect:3.2.0.Final
     depends_on:
       kafka:
         condition: service_healthy
-      inventory-service-db:
+      postgres-db:
         condition: service_healthy
     environment:
       BOOTSTRAP_SERVERS: kafka:9092
@@ -499,7 +481,13 @@ services:
       VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
       KEY_CONVERTER_SCHEMAS_ENABLE: "false"
       VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
-      KAFKA_HEAP_OPTS: -Xms32m -Xmx64m
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://localhost:8083/connectors >/dev/null" ]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
     restart: unless-stopped
 
   debezium-register:
@@ -511,7 +499,7 @@ services:
     environment:
       CONNECT_URL: http://debezium-connect:8083
       INVENTORY_DB_NAME: ${INVENTORY_DB_NAME:-ecommerce_inventory}
-      INVENTORY_DB_USERNAME: ${INVENTORY_DB_ADMIN:-ecommerce}
+      INVENTORY_DB_USERNAME: ${INVENTORY_DB_USER:-${INVENTORY_DB_ADMIN:-inventory_service}}
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
     volumes:
       - ./infrastructure/debezium/register-inventory-connector.py:/opt/register-inventory-connector.py:ro
@@ -540,6 +528,12 @@ services:
       JAVA_OPTS: -Xms128m -Xmx256m
     ports:
       - "127.0.0.1:9411:9411"
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:9411/health | grep -q UP" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     restart: unless-stopped
 
   prometheus:
@@ -553,6 +547,12 @@ services:
     volumes:
       - ./infrastructure/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:9090/-/ready >/dev/null" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     restart: unless-stopped
 
   loki:
@@ -563,6 +563,12 @@ services:
     volumes:
       - ./infrastructure/observability/loki-config.yaml:/etc/loki/local-config.yaml:ro
       - loki-data:/loki
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:3100/ready | grep -q ready" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     restart: unless-stopped
 
   alloy:
@@ -596,6 +602,12 @@ services:
       - prometheus
       - loki
       - zipkin
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:3000/api/health | grep -q ok" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     restart: unless-stopped
 
 volumes:
@@ -603,9 +615,7 @@ volumes:
   order-cassandra-data:
   product-mongo-data:
   inventory-postgres-data:
-  payment-mysql-data:
-  shipping-mysql-data:
-  notification-mysql-data:
+  mysql-data:
   kafka-data:
   redis-data:
   prometheus-data:

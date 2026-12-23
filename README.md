@@ -6,21 +6,37 @@
 
 ## Run the local services
 
-Copy `.env.example` to `.env`. Set `USER_DB_PASSWORD`, `PRODUCT_DB_PASSWORD`, and
-`INVENTORY_DB_PASSWORD` to local database passwords, set `INVENTORY_SERVICE_TOKEN` to a
-random value with at least 32 characters (for example, `openssl rand -hex 32`), and set
-`JWT_SECRET` to the output of
-`openssl rand -base64 32`. Set `GRAFANA_ADMIN_PASSWORD` to a strong local password. When updating an
-existing `.env`, add the new Grafana and tracing settings from `.env.example` without replacing
-local secrets. Then start the services from the repository root:
+Copy `.env.example` to `.env` and set the example passwords to local values. PostgreSQL uses three
+separate roles: `POSTGRES_ADMIN_USER` for administration, `USER_SERVICE_DB_USER` for user-service,
+and `INVENTORY_DB_USER` for inventory-service. Keep their usernames distinct. MySQL uses
+`MYSQL_ADMIN_USER` and `MYSQL_ADMIN_PASSWORD` for administration and separate `PAYMENT_DB_USER`,
+`SHIPPING_DB_USER`, and `NOTIFICATION_DB_USER` accounts for their services; all four usernames must
+be distinct. Keep
+`MYSQL_ROOT_PASSWORD` as a separate bootstrap credential used only during first-time initialization;
+the initialization script locks the built-in root account, and the health check uses
+`MYSQL_ADMIN_USER`. Set
+`INVENTORY_SERVICE_TOKEN` to a random value with at least 32 characters (for example,
+`openssl rand -hex 32`), and set `JWT_SECRET` to the output of `openssl rand -base64 32`.
+Set `GRAFANA_ADMIN_PASSWORD` to a strong local password. When updating an existing `.env`, add the
+new database credentials and tracing settings without replacing local secrets. Rename old MySQL
+`PAYMENT_DB_ADMIN`, `SHIPPING_DB_ADMIN`, and `NOTIFICATION_DB_ADMIN` keys to their corresponding
+`*_DB_USER` keys, and add `MYSQL_ROOT_PASSWORD`, `MYSQL_ADMIN_USER`, and `MYSQL_ADMIN_PASSWORD`.
+For an existing
+PostgreSQL volume, keep `POSTGRES_ADMIN_USER` and `POSTGRES_ADMIN_PASSWORD` equal to the existing
+volume's initialized administrator credentials (previously `USER_DB_ADMIN` and `USER_DB_PASSWORD`),
+so the startup script can connect and create the two service roles. Existing user table ownership is
+transferred to the new user-service role automatically.
+Then start the services from the repository root:
 
 ```bash
-docker compose up --build
+docker compose up --build --remove-orphans
 ```
 
-This starts PostgreSQL, MongoDB, Cassandra, Kafka, Debezium Connect, three MySQL databases, Redis,
-the Eureka registry, the user, order, cart, product, inventory, payment, shipping, and notification
-services, API Gateway, and the observability stack. Open the Eureka dashboard at
+This starts one PostgreSQL container/server that ensures the separate user and inventory databases
+are present during startup, and one MySQL server with separate payment, shipping, and notification
+databases, plus MongoDB, Cassandra, Kafka, Debezium Connect, Redis, the Eureka registry, the user,
+order, cart, product, inventory, payment, shipping, and notification services, API Gateway, and the
+observability stack. Open the Eureka dashboard at
 `http://localhost:8761`; use API Gateway at `http://localhost:8080` as the application entry
 point. The user API console is at
 `http://localhost:8080/Users/login`.
@@ -38,21 +54,25 @@ by Alloy to collect container logs. `TRACING_SAMPLING_PROBABILITY` defaults to `
 Compose environment; lower it for higher-volume deployments.
 Compose currently caps most service containers at `100M` for a local low-memory experiment.
 Cassandra has a `2G` cap, a `512M` heap, and a `512M` direct-memory cap; Kafka has a `768M` cap
-and `384M` heap. Zipkin has a `512M` cap and `256M` Java heap. Each MySQL container has a `512M`
+and `384M` heap. Zipkin has a `512M` cap and `256M` Java heap. The MySQL server has a `512M`
 cap, with its InnoDB buffer pool reduced to `64M`, a 20-connection limit, and Performance Schema
 disabled. Java service heap settings are percentage-based; Debezium's heap is also reduced. These
 limits are intentionally aggressive and may still cause services to fail during startup or be
 OOM-killed. If that happens, raise the affected service's `mem_limit` and heap settings together.
-User-service and inventory-service use separate PostgreSQL containers at `localhost:5433` and
-`localhost:5436`. Product-service uses MongoDB at `localhost:27017`; order-service uses Cassandra
-at `localhost:9042`. Payment, shipping, and notification each use their own MySQL database at
-`localhost:3307`, `localhost:3308`, and `localhost:3309`. These databases have separate persistent
-volumes. Add the new database credentials from `.env.example` to an existing `.env` without
-replacing your local secrets.
+User-service and inventory-service use separate databases and service credentials on the same
+PostgreSQL server at `localhost:5433`; the databases are configured by `USER_DB_NAME` and
+`INVENTORY_DB_NAME`. Applications use `USER_SERVICE_DB_USER` or `INVENTORY_DB_USER`, never the
+PostgreSQL administrator account.
+Product-service uses MongoDB at `localhost:27017`; order-service uses Cassandra
+at `localhost:9042`. Payment, shipping, and notification use separate MySQL databases on the same
+server at `localhost:3307`, with distinct service credentials and one shared persistent volume.
+Add the database credentials from `.env.example` to an existing `.env` without replacing local
+secrets. Ensure `MYSQL_ADMIN_USER`, `PAYMENT_DB_USER`, `SHIPPING_DB_USER`, and
+`NOTIFICATION_DB_USER` are distinct.
 Connect to the user database with:
 
 ```bash
-psql -h localhost -p 5433 -U ecommerce -d ecommerce_users
+psql -h localhost -p 5433 -U <POSTGRES_ADMIN_USER> -d <USER_DB_NAME>
 ```
 
 Connect to MongoDB with the credentials and database configured in `.env`:
@@ -70,12 +90,15 @@ cqlsh localhost 9042
 Connect to the inventory database with:
 
 ```bash
-psql -h localhost -p 5436 -U ecommerce -d ecommerce_inventory
+psql -h localhost -p 5433 -U <POSTGRES_ADMIN_USER> -d <INVENTORY_DB_NAME>
 ```
 
-The existing PostgreSQL volumes are not deleted or migrated by this change. Cassandra and MongoDB
-start with new empty volumes; existing PostgreSQL order/product records remain in their old volumes
-and are not copied automatically.
+The existing user PostgreSQL volume is reused; the PostgreSQL container ensures the inventory
+database and login exist at each server startup, including with an already initialized volume. MySQL
+uses a new shared volume. The old inventory and MySQL volumes are left untouched and are not imported
+automatically. If they contain data to retain, export it from the old databases before switching and
+restore it into the corresponding new databases. The old database containers are removed by
+`--remove-orphans`, but their volumes are not deleted.
 
 The user service exposes public signup and login at `/api/auth/signup` and `/api/auth/login`,
 authenticated profile and account deletion endpoints at `/api/users`, and authenticated address

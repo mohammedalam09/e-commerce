@@ -3,7 +3,7 @@ spring:
     name: user-service
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/ecommerce_users}
-    username: ${DB_USERNAME:ecommerce}
+    username: ${DB_USERNAME:user_service}
     password: ${DB_PASSWORD}
   jpa:
     hibernate:
