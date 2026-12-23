@@ -1,0 +1,203 @@
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: api-docs-catalog
+              uri: forward:/api-docs.html
+              predicates:
+                - Path=/api-docs
+                - Method=GET
+              metadata:
+                authenticated: false
+            - id: user-openapi
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/v3/api-docs/user
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: user-openapi-legacy
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/v3/api-docs
+                - Method=GET
+              metadata:
+                authenticated: true
+            - id: product-openapi
+              uri: lb://PRODUCT-SERVICE
+              predicates:
+                - Path=/v3/api-docs/product
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: inventory-openapi
+              uri: lb://INVENTORY-SERVICE
+              predicates:
+                - Path=/v3/api-docs/inventory
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: cart-openapi
+              uri: lb://CART-SERVICE
+              predicates:
+                - Path=/v3/api-docs/cart
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: order-openapi
+              uri: lb://ORDER-SERVICE
+              predicates:
+                - Path=/v3/api-docs/order
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: payment-openapi
+              uri: lb://PAYMENT-SERVICE
+              predicates:
+                - Path=/v3/api-docs/payment
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: shipping-openapi
+              uri: lb://SHIPPING-SERVICE
+              predicates:
+                - Path=/v3/api-docs/shipping
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: notification-openapi
+              uri: lb://NOTIFICATION-SERVICE
+              predicates:
+                - Path=/v3/api-docs/notification
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: user-auth-public
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/api/auth/signup,/api/auth/login
+                - Method=POST
+              metadata:
+                authenticated: false
+            - id: user-auth
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/api/auth/**
+              metadata:
+                authenticated: true
+            - id: user-profile
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/api/users/**
+              metadata:
+                authenticated: true
+            - id: user-address
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/api/user/address,/api/user/address/**
+              metadata:
+                authenticated: true
+            - id: user-docs-page
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/Users/login,/Users/login.html
+              metadata:
+                authenticated: false
+            - id: order
+              uri: lb://ORDER-SERVICE
+              predicates:
+                - Path=/api/orders/**
+              metadata:
+                authenticated: true
+            - id: cart
+              uri: lb://CART-SERVICE
+              predicates:
+                - Path=/api/cart/**
+              metadata:
+                authenticated: true
+            - id: product-browse
+              uri: lb://PRODUCT-SERVICE
+              predicates:
+                - Path=/api/products,/api/products/**
+                - Method=GET
+              metadata:
+                authenticated: false
+            - id: inventory
+              uri: lb://INVENTORY-SERVICE
+              predicates:
+                - Path=/api/inventory/**
+              metadata:
+                authenticated: true
+            - id: payment
+              uri: lb://PAYMENT-SERVICE
+              predicates:
+                - Path=/api/payments/**
+              metadata:
+                authenticated: true
+            - id: shipping
+              uri: lb://SHIPPING-SERVICE
+              predicates:
+                - Path=/api/shipping/**
+              metadata:
+                authenticated: true
+            - id: notification
+              uri: lb://NOTIFICATION-SERVICE
+              predicates:
+                - Path=/api/notifications/**
+              metadata:
+                authenticated: true
+
+server:
+  port: 8080
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:IqG+PRzwa6QmXnfnlSDlmSDkv1Vi4C5sMdO7uq2KdxY=}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+
+management:
+  server:
+    port: 9000
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+  zipkin:
+    tracing:
+      endpoint: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:http://localhost:9411/api/v2/spans}
+
+logging:
+  structured:
+    format:
+      console: logstash

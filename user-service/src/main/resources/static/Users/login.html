@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>User Service | API Console</title>
+  <link rel="stylesheet" href="/swagger-ui/swagger-ui.css">
+  <script src="/swagger-ui/swagger-ui-bundle.js"></script>
+  <script src="/swagger-ui/swagger-ui-standalone-preset.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #172033;
+      background: #f3f6fb;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 12% 9%, #dcecff 0, transparent 34rem),
+        radial-gradient(ellipse at 92% 91%, #e0f6ef 0, transparent 32rem),
+        #f7f9fc;
+    }
+
+    .auth-panel {
+      position: absolute;
+      top: 40%;
+      left: 50%;
+      width: min(440px, calc(100vw - 32px));
+      padding: 34px;
+      transform: translate(-50%, -50%);
+      border: 1px solid #e5eaf2;
+      border-radius: 20px;
+      background: rgb(255 255 255 / 94%);
+      box-shadow: 0 24px 70px rgb(23 32 51 / 12%);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      margin-bottom: 27px;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 48px;
+      height: 48px;
+      place-items: center;
+      border-radius: 15px;
+      color: white;
+      background: linear-gradient(145deg, #2563eb, #14b8a6);
+      box-shadow: 0 8px 18px rgb(37 99 235 / 22%);
+      font-size: 21px;
+      font-weight: 750;
+    }
+
+    .brand-name { margin: 0; font-size: 16px; font-weight: 720; letter-spacing: -.02em; }
+    .brand-caption { margin: 4px 0 0; color: #748096; font-size: 12px; }
+    h1 { margin: 0; font-size: 25px; letter-spacing: -.04em; }
+    .intro { margin: 8px 0 24px; color: #68758a; font-size: 14px; line-height: 1.5; }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      margin-bottom: 22px;
+      padding: 4px;
+      border-radius: 10px;
+      background: #f0f3f8;
+    }
+
+    .mode-button {
+      min-height: 38px;
+      border: 0;
+      border-radius: 7px;
+      color: #667187;
+      background: transparent;
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .mode-button[aria-selected="true"] {
+      color: #1d4ed8;
+      background: white;
+      box-shadow: 0 1px 4px rgb(23 32 51 / 10%);
+    }
+
+    .field { margin-top: 15px; }
+    label { display: block; margin-bottom: 7px; color: #354158; font-size: 13px; font-weight: 650; }
+
+    input {
+      width: 100%;
+      height: 45px;
+      padding: 0 13px;
+      border: 1px solid #d9e0eb;
+      border-radius: 9px;
+      outline: none;
+      color: #172033;
+      background: #fff;
+      font: inherit;
+      font-size: 14px;
+      transition: border-color .15s, box-shadow .15s;
+    }
+
+    input:focus { border-color: #4f83ef; box-shadow: 0 0 0 3px rgb(79 131 239 / 14%); }
+
+    .name-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .name-fields[hidden] { display: none; }
+
+    .primary-button {
+      width: 100%;
+      min-height: 46px;
+      margin-top: 23px;
+      border: 0;
+      border-radius: 9px;
+      color: #fff;
+      background: linear-gradient(100deg, #2563eb, #167cbd);
+      cursor: pointer;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      box-shadow: 0 7px 15px rgb(37 99 235 / 20%);
+    }
+
+    .primary-button:hover { filter: brightness(1.05); }
+    .primary-button:disabled { cursor: wait; opacity: .65; }
+    #message { min-height: 20px; margin: 13px 0 0; color: #b42318; font-size: 13px; }
+    #docs { display: none; }
+    .docs-header { display: flex; min-height: 70px; align-items: center; justify-content: space-between; padding: 0 32px; border-bottom: 1px solid #e6eaf0; background: white; }
+    .docs-title { margin: 0; font-size: 17px; font-weight: 720; }
+    .docs-subtitle { margin: 4px 0 0; color: #748096; font-size: 12px; }
+    .logout-button { padding: 9px 14px; border: 1px solid #d9e0eb; border-radius: 8px; color: #354158; background: white; cursor: pointer; font: inherit; font-size: 13px; font-weight: 650; }
+    .logout-button:hover { border-color: #9aa8bd; background: #f7f9fc; }
+    #logout-message { margin: 0; color: #b42318; font-size: 13px; }
+    #swagger-ui { width: 100%; }
+    #swagger-ui .wrapper { max-width: none; padding-right: 32px; padding-left: 32px; }
+    #swagger-ui .topbar { display: none; }
+
+    @media (max-width: 520px) {
+      .auth-panel { padding: 27px 22px; }
+      .docs-header { min-height: 64px; padding: 0 16px; }
+      #swagger-ui .wrapper { padding-right: 14px; padding-left: 14px; }
+      .name-fields { grid-template-columns: 1fr; gap: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="auth-panel" id="login-panel">
+    <header class="brand">
+      <div class="brand-mark" aria-hidden="true">U</div>
+      <div>
+        <p class="brand-name">User Service</p>
+        <p class="brand-caption">E-commerce platform · API console</p>
+      </div>
+    </header>
+    <h1 id="form-title">Welcome back</h1>
+    <p class="intro" id="form-intro">Sign in to explore and manage the user service API.</p>
+    <div class="mode-switch" role="tablist" aria-label="Account action">
+      <button class="mode-button" id="login-tab" type="button" role="tab" aria-selected="true">Log in</button>
+      <button class="mode-button" id="signup-tab" type="button" role="tab" aria-selected="false">Create account</button>
+    </div>
+    <form id="auth-form">
+      <div class="name-fields" id="name-fields" hidden>
+        <div class="field">
+          <label for="first-name">First name</label>
+          <input id="first-name" name="firstName" autocomplete="given-name" maxlength="100">
+        </div>
+        <div class="field">
+          <label for="last-name">Last name</label>
+          <input id="last-name" name="lastName" autocomplete="family-name" maxlength="100">
+        </div>
+      </div>
+      <div class="field">
+        <label for="email">Email address</label>
+        <input id="email" name="email" type="email" autocomplete="username" maxlength="320" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="72" required>
+      </div>
+      <button class="primary-button" id="submit" type="submit">Log In</button>
+      <p id="message" role="alert"></p>
+    </form>
+  </main>
+
+  <section id="docs" aria-label="User Service API documentation">
+    <header class="docs-header">
+      <div>
+        <h2 class="docs-title">User Service API</h2>
+        <p class="docs-subtitle">Authenticated API documentation</p>
+      </div>
+      <div>
+        <span id="logout-message" role="status"></span>
+        <button class="logout-button" id="logout" type="button">Log out</button>
+      </div>
+    </header>
+    <div id="swagger-ui"></div>
+  </section>
+
+  <script>
+    let accessToken;
+    let isSignup = false;
+    const form = document.getElementById("auth-form");
+    const message = document.getElementById("message");
+    const submit = document.getElementById("submit");
+    const password = document.getElementById("password");
+    const nameFields = document.getElementById("name-fields");
+
+    function redirectToLogin() {
+      accessToken = undefined;
+      window.location.replace("/Users/login");
+    }
+
+    function setMode(signup) {
+      isSignup = signup;
+      document.getElementById("login-tab").setAttribute("aria-selected", String(!signup));
+      document.getElementById("signup-tab").setAttribute("aria-selected", String(signup));
+      nameFields.hidden = !signup;
+      document.getElementById("first-name").required = signup;
+      document.getElementById("last-name").required = signup;
+      password.autocomplete = signup ? "new-password" : "current-password";
+      document.getElementById("form-title").textContent = signup ? "Create your account" : "Welcome back";
+      document.getElementById("form-intro").textContent = signup
+        ? "Create an account to start using the user service API."
+        : "Sign in to explore and manage the user service API.";
+      submit.textContent = signup ? "Create account" : "Log In";
+      message.textContent = "";
+    }
+
+    document.getElementById("login-tab").addEventListener("click", () => setMode(false));
+    document.getElementById("signup-tab").addEventListener("click", () => setMode(true));
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      message.textContent = "";
+      submit.disabled = true;
+      try {
+        const endpoint = isSignup ? "/api/auth/signup" : "/api/auth/login";
+        const body = {
+          email: form.email.value,
+          password: password.value
+        };
+        if (isSignup) {
+          body.firstName = form.firstName.value;
+          body.lastName = form.lastName.value;
+        }
+        const response = await fetch(endpoint, {
+          method: "POST",
+          credentials: "omit",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        if (!response.ok) {
+          message.textContent = isSignup
+            ? "Sign up failed. Check the details or try another email."
+            : "Login failed. Check your email and password.";
+          return;
+        }
+        accessToken = (await response.json()).accessToken;
+        form.reset();
+        document.getElementById("login-panel").style.display = "none";
+        document.getElementById("docs").style.display = "block";
+        window.ui = SwaggerUIBundle({
+          url: "/v3/api-docs",
+          dom_id: "#swagger-ui",
+          deepLinking: true,
+          withCredentials: false,
+          presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+          layout: "BaseLayout",
+          requestInterceptor: (request) => {
+            request.headers = request.headers || {};
+            request.headers.Authorization = `Bearer ${accessToken}`;
+            return request;
+          },
+          responseInterceptor: (response) => {
+            const responsePath = new URL(response.url, window.location.origin).pathname;
+            const logoutCompleted = response.status === 204 || response.status === 401;
+            if (responsePath.endsWith("/api/auth/logout") && logoutCompleted) {
+              redirectToLogin();
+            }
+            return response;
+          }
+        });
+      } catch {
+        message.textContent = "Unable to reach the user service. Try again.";
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    document.getElementById("logout").addEventListener("click", async () => {
+      const logoutMessage = document.getElementById("logout-message");
+      logoutMessage.textContent = "";
+      try {
+        const response = await fetch("/api/auth/logout", {
+          method: "POST",
+          credentials: "omit",
+          headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        if (!response.ok && response.status !== 401) {
+          throw new Error("Logout request failed");
+        }
+        redirectToLogin();
+      } catch {
+        logoutMessage.textContent = "Unable to log out. Please try again.";
+      }
+    });
+  </script>
+</body>
+</html>
