@@ -27,9 +27,24 @@ psql \
   -U "$POSTGRES_USER" \
   -d "$POSTGRES_DB" \
   -v ON_ERROR_STOP=1 \
+  -v user_db="$POSTGRES_DB" \
+  -v user_user="$USER_SERVICE_DB_USER" \
+  -v user_password="$USER_SERVICE_DB_PASSWORD" \
   -v inventory_db="$INVENTORY_DB_NAME" \
   -v inventory_user="$INVENTORY_DB_USER" \
   -v inventory_password="$INVENTORY_DB_PASSWORD" <<'SQL'
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'user_user', :'user_password')
+WHERE NOT EXISTS (
+  SELECT FROM pg_roles WHERE rolname = :'user_user'
+)
+\gexec
+
+SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', :'user_user', :'user_password')
+\gexec
+
+SELECT format('ALTER DATABASE %I OWNER TO %I', :'user_db', :'user_user')
+\gexec
+
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'inventory_user', :'inventory_password')
 WHERE NOT EXISTS (
   SELECT FROM pg_roles WHERE rolname = :'inventory_user'
