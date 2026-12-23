@@ -50,6 +50,20 @@ class OpenApiAggregationControllerTest {
 	}
 
 	@Test
+	void skipsUnavailableServiceAndAggregatesAvailableSpecs() {
+		Set<String> requestedServices = ConcurrentHashMap.newKeySet();
+
+		var document = controller("USER", requestedServices, Set.of("CART-SERVICE"))
+				.aggregate(headers())
+				.block();
+
+		assertThat(document).isNotNull();
+		assertThat(document.path("x-service-info").has("user")).isTrue();
+		assertThat(document.path("x-service-info").has("cart")).isFalse();
+		assertThat(requestedServices).contains("CART-SERVICE", "USER-SERVICE");
+	}
+
+	@Test
 	void unknownRoleIsForbiddenWithoutFetchingAnySpecs() {
 		Set<String> requestedServices = ConcurrentHashMap.newKeySet();
 
@@ -60,6 +74,11 @@ class OpenApiAggregationControllerTest {
 	}
 
 	private OpenApiAggregationController controller(String role, Set<String> requestedServices) {
+		return controller(role, requestedServices, Set.of());
+	}
+
+	private OpenApiAggregationController controller(
+			String role, Set<String> requestedServices, Set<String> unavailableServices) {
 		Jwt jwt = Jwt.withTokenValue(TOKEN)
 				.header("alg", "HS256")
 				.subject(UUID.randomUUID().toString())
@@ -70,7 +89,11 @@ class OpenApiAggregationControllerTest {
 				.build();
 		ReactiveJwtDecoder decoder = ignored -> Mono.just(jwt);
 		WebClient.Builder client = WebClient.builder().exchangeFunction(request -> {
-			requestedServices.add(request.url().getHost().toUpperCase(Locale.ROOT));
+			String serviceId = request.url().getHost().toUpperCase(Locale.ROOT);
+			requestedServices.add(serviceId);
+			if (unavailableServices.contains(serviceId)) {
+				return Mono.just(ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build());
+			}
 			return Mono.just(ClientResponse.create(HttpStatus.OK)
 					.header(HttpHeaders.CONTENT_TYPE, "application/json")
 					.body(DOCUMENT)

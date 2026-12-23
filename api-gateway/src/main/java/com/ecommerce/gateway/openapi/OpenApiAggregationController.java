@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.UUID;
 
 import com.ecommerce.gateway.openapi.OpenApiAggregator.ServiceSpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -25,6 +27,7 @@ import reactor.core.publisher.Mono;
 @RestController
 public class OpenApiAggregationController {
 
+	private static final Logger LOGGER = LoggerFactory.getLogger(OpenApiAggregationController.class);
 	private static final int MAX_CONCURRENT_SPECS = 4;
 	private static final Duration SPEC_TIMEOUT = Duration.ofSeconds(10);
 	private static final List<Service> USER_SERVICES = List.of(
@@ -76,7 +79,15 @@ public class OpenApiAggregationController {
 								HttpStatus.UNAUTHORIZED, "Authentication token is invalid"));
 					}
 					return Flux.fromIterable(servicesForRole(jwt.getClaimAsString("role")))
-							.flatMapSequential(service -> fetchSpec(service, authorization, subject),
+							.flatMapSequential(service -> fetchSpec(service, authorization, subject)
+											.onErrorResume(ResponseStatusException.class, error -> {
+												if (!error.getStatusCode().is5xxServerError()) {
+													return Mono.error(error);
+												}
+												LOGGER.warn("Skipping unavailable OpenAPI specification from {}: {}",
+														service.displayName(), error.getReason());
+												return Mono.empty();
+											}),
 									MAX_CONCURRENT_SPECS)
 							.collectList()
 							.map(aggregator::aggregate);
