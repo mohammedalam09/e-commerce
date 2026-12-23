@@ -6,6 +6,92 @@ spring:
       server:
         webflux:
           routes:
+            - id: api-docs-catalog
+              uri: forward:/api-docs.html
+              predicates:
+                - Path=/api-docs
+                - Method=GET
+              metadata:
+                authenticated: false
+            - id: user-openapi
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/v3/api-docs/user
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: user-openapi-legacy
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/v3/api-docs
+                - Method=GET
+              metadata:
+                authenticated: true
+            - id: product-openapi
+              uri: lb://PRODUCT-SERVICE
+              predicates:
+                - Path=/v3/api-docs/product
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: inventory-openapi
+              uri: lb://INVENTORY-SERVICE
+              predicates:
+                - Path=/v3/api-docs/inventory
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: cart-openapi
+              uri: lb://CART-SERVICE
+              predicates:
+                - Path=/v3/api-docs/cart
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: order-openapi
+              uri: lb://ORDER-SERVICE
+              predicates:
+                - Path=/v3/api-docs/order
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: payment-openapi
+              uri: lb://PAYMENT-SERVICE
+              predicates:
+                - Path=/v3/api-docs/payment
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: shipping-openapi
+              uri: lb://SHIPPING-SERVICE
+              predicates:
+                - Path=/v3/api-docs/shipping
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
+            - id: notification-openapi
+              uri: lb://NOTIFICATION-SERVICE
+              predicates:
+                - Path=/v3/api-docs/notification
+                - Method=GET
+              filters:
+                - SetPath=/v3/api-docs
+              metadata:
+                authenticated: true
             - id: user-auth-public
               uri: lb://USER-SERVICE
               predicates:
@@ -37,18 +123,6 @@ spring:
                 - Path=/Users/login,/Users/login.html
               metadata:
                 authenticated: false
-            - id: user-swagger-assets
-              uri: lb://USER-SERVICE
-              predicates:
-                - Path=/swagger-ui/swagger-ui.css,/swagger-ui/swagger-ui-bundle.js,/swagger-ui/swagger-ui-standalone-preset.js
-              metadata:
-                authenticated: false
-            - id: user-openapi
-              uri: lb://USER-SERVICE
-              predicates:
-                - Path=/v3/api-docs/**
-              metadata:
-                authenticated: true
             - id: order
               uri: lb://ORDER-SERVICE
               predicates:

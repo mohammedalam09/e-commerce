@@ -40,6 +40,20 @@ observability stack. Open the Eureka dashboard at
 `http://localhost:8761`; use API Gateway at `http://localhost:8080` as the application entry
 point. The user API console is at
 `http://localhost:8080/Users/login`.
+The centralized API catalog is at `http://localhost:8080/api-docs`. Sign in or create an account
+with the form on the page; successful authentication loads the service specifications. The JWT is
+held in browser memory for the current page session only and is cleared when the page is refreshed
+or logged out. The catalog and Swagger UI assets are served by API Gateway. After login, the
+gateway merges the authorized service specifications into one document at `/api/openapi`; service
+groups are collapsed by default, and groups without operations are omitted. Users see the
+user-facing service APIs, while admins see Inventory APIs. The JWT is used for the aggregate
+document and protected API operations. Direct JSON access is available through
+`/v3/api-docs/{service}`, where `service` is `user`, `product`, `inventory`, `cart`, `order`,
+`payment`, `shipping`, or `notification`; those routes require the same JWT and role access.
+Inventory's internal reservation/release/fulfillment endpoints are intentionally omitted;
+discovery, observability, and management endpoints are not application API specifications and are
+not included.
+
 Open Grafana at `http://localhost:3000` (credentials from `.env`), Zipkin at
 `http://localhost:9411`, and Prometheus at `http://localhost:9090`. Grafana is provisioned with
 Prometheus metrics, Loki logs, and Zipkin traces. Each Spring service exposes its health and

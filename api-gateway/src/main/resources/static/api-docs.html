@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>E-commerce API Catalog</title>
+  <link rel="stylesheet" href="/swagger-ui/swagger-ui.css">
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #172033;
+      background: #f3f6fb;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 12% 9%, #dcecff 0, transparent 34rem),
+        radial-gradient(ellipse at 92% 91%, #e0f6ef 0, transparent 32rem),
+        #f7f9fc;
+    }
+
+    .auth-panel {
+      position: absolute;
+      top: 40%;
+      left: 50%;
+      width: min(440px, calc(100vw - 32px));
+      padding: 34px;
+      transform: translate(-50%, -50%);
+      border: 1px solid #e5eaf2;
+      border-radius: 20px;
+      background: rgb(255 255 255 / 94%);
+      box-shadow: 0 24px 70px rgb(23 32 51 / 12%);
+    }
+
+    .brand { display: flex; align-items: center; gap: 13px; margin-bottom: 27px; }
+    .brand-mark {
+      display: grid;
+      width: 48px;
+      height: 48px;
+      place-items: center;
+      border-radius: 15px;
+      color: white;
+      background: linear-gradient(145deg, #2563eb, #14b8a6);
+      font-size: 21px;
+      font-weight: 750;
+    }
+    .brand-name { margin: 0; font-size: 16px; font-weight: 720; }
+    .brand-caption { margin: 4px 0 0; color: #748096; font-size: 12px; }
+    h1 { margin: 0; font-size: 25px; }
+    .intro { margin: 8px 0 24px; color: #68758a; font-size: 14px; line-height: 1.5; }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      margin-bottom: 22px;
+      padding: 4px;
+      border-radius: 10px;
+      background: #f0f3f8;
+    }
+    .mode-button {
+      min-height: 38px;
+      border: 0;
+      border-radius: 7px;
+      color: #667187;
+      background: transparent;
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .mode-button[aria-selected="true"] {
+      color: #1d4ed8;
+      background: white;
+      box-shadow: 0 1px 4px rgb(23 32 51 / 10%);
+    }
+
+    .field { margin-top: 15px; }
+    label { display: block; margin-bottom: 7px; color: #354158; font-size: 13px; font-weight: 650; }
+    input {
+      width: 100%;
+      height: 45px;
+      padding: 0 13px;
+      border: 1px solid #d9e0eb;
+      border-radius: 9px;
+      outline: none;
+      color: #172033;
+      background: #fff;
+      font: inherit;
+      font-size: 14px;
+    }
+    input:focus { border-color: #4f83ef; box-shadow: 0 0 0 3px rgb(79 131 239 / 14%); }
+    .name-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .name-fields[hidden] { display: none; }
+    .primary-button {
+      width: 100%;
+      min-height: 46px;
+      margin-top: 23px;
+      border: 0;
+      border-radius: 9px;
+      color: #fff;
+      background: linear-gradient(100deg, #2563eb, #167cbd);
+      cursor: pointer;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .primary-button:disabled { cursor: wait; opacity: .65; }
+    #message { min-height: 20px; margin: 13px 0 0; color: #b42318; font-size: 13px; }
+    #docs { display: none; }
+    .docs-header {
+      display: flex;
+      min-height: 70px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 32px;
+      border-bottom: 1px solid #e6eaf0;
+      background: white;
+    }
+    .docs-title { margin: 0; font-size: 17px; font-weight: 720; }
+    .docs-subtitle { margin: 4px 0 0; color: #748096; font-size: 12px; }
+    .logout-button {
+      padding: 9px 14px;
+      border: 1px solid #d9e0eb;
+      border-radius: 8px;
+      color: #354158;
+      background: white;
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    #logout-message { margin: 0 10px 0 0; color: #b42318; font-size: 13px; }
+    #swagger-ui { width: 100%; }
+    #swagger-ui .wrapper { max-width: none; padding-right: 32px; padding-left: 32px; }
+    #swagger-ui .topbar { display: none; }
+
+    @media (max-width: 520px) {
+      .auth-panel { padding: 27px 22px; }
+      .docs-header { min-height: 64px; padding: 0 16px; }
+      #swagger-ui .wrapper { padding-right: 14px; padding-left: 14px; }
+      .name-fields { grid-template-columns: 1fr; gap: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="auth-panel" id="login-panel">
+    <header class="brand">
+      <div class="brand-mark" aria-hidden="true">A</div>
+      <div>
+        <p class="brand-name">E-commerce API</p>
+        <p class="brand-caption">Central API catalog</p>
+      </div>
+    </header>
+    <h1 id="form-title">Welcome back</h1>
+    <p class="intro" id="form-intro">Sign in or create an account to explore the API catalog.</p>
+    <div class="mode-switch" role="tablist" aria-label="Account action">
+      <button class="mode-button" id="login-tab" type="button" role="tab" aria-selected="true">Log in</button>
+      <button class="mode-button" id="signup-tab" type="button" role="tab" aria-selected="false">Create account</button>
+    </div>
+    <form id="auth-form">
+      <div class="name-fields" id="name-fields" hidden>
+        <div class="field">
+          <label for="first-name">First name</label>
+          <input id="first-name" name="firstName" autocomplete="given-name" maxlength="100">
+        </div>
+        <div class="field">
+          <label for="last-name">Last name</label>
+          <input id="last-name" name="lastName" autocomplete="family-name" maxlength="100">
+        </div>
+      </div>
+      <div class="field">
+        <label for="email">Email address</label>
+        <input id="email" name="email" type="email" autocomplete="username" maxlength="320" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="72" required>
+      </div>
+      <button class="primary-button" id="submit" type="submit">Log in</button>
+      <p id="message" role="alert"></p>
+    </form>
+  </main>
+
+  <section id="docs" aria-label="E-commerce API documentation">
+    <header class="docs-header">
+      <div>
+        <h2 class="docs-title">E-commerce API Catalog</h2>
+        <p class="docs-subtitle">Authenticated specifications grouped by service</p>
+      </div>
+      <div>
+        <span id="logout-message" role="status"></span>
+        <button class="logout-button" id="logout" type="button">Log out</button>
+      </div>
+    </header>
+    <div id="swagger-ui"></div>
+  </section>
+
+  <script src="/swagger-ui/swagger-ui-bundle.js"></script>
+  <script src="/swagger-ui/swagger-ui-standalone-preset.js"></script>
+  <script>
+    let accessToken;
+    let isSignup = false;
+    const form = document.getElementById("auth-form");
+    const message = document.getElementById("message");
+    const submit = document.getElementById("submit");
+    const password = document.getElementById("password");
+    const nameFields = document.getElementById("name-fields");
+
+    function clearTokenAndReturnToLogin() {
+      accessToken = undefined;
+      window.ui = undefined;
+      document.getElementById("swagger-ui").replaceChildren();
+      document.getElementById("docs").style.display = "none";
+      document.getElementById("login-panel").style.display = "block";
+      document.getElementById("logout-message").textContent = "";
+      setMode(false);
+    }
+
+    function setMode(signup) {
+      isSignup = signup;
+      document.getElementById("login-tab").setAttribute("aria-selected", String(!signup));
+      document.getElementById("signup-tab").setAttribute("aria-selected", String(signup));
+      nameFields.hidden = !signup;
+      document.getElementById("first-name").required = signup;
+      document.getElementById("last-name").required = signup;
+      password.autocomplete = signup ? "new-password" : "current-password";
+      document.getElementById("form-title").textContent = signup ? "Create your account" : "Welcome back";
+      document.getElementById("form-intro").textContent = signup
+        ? "Create an account to explore the API catalog."
+        : "Sign in to explore the API catalog.";
+      submit.textContent = signup ? "Create account" : "Log in";
+      message.textContent = "";
+    }
+
+    function showApiCatalog() {
+      document.getElementById("login-panel").style.display = "none";
+      document.getElementById("docs").style.display = "block";
+      window.ui = SwaggerUIBundle({
+        url: "/api/openapi",
+        dom_id: "#swagger-ui",
+        deepLinking: true,
+        docExpansion: "none",
+        validatorUrl: null,
+        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+        layout: "StandaloneLayout",
+        requestInterceptor: (request) => {
+          const requestUrl = new URL(request.url, window.location.href);
+          const isGatewayApi = requestUrl.pathname.startsWith("/api/")
+            || requestUrl.pathname.startsWith("/v3/api-docs/");
+          if (requestUrl.origin === window.location.origin && isGatewayApi && accessToken) {
+            request.headers = request.headers || {};
+            request.headers.Authorization = `Bearer ${accessToken}`;
+          }
+          return request;
+        },
+        responseInterceptor: (response) => {
+          if (response.status === 401 && accessToken) {
+            clearTokenAndReturnToLogin();
+            message.textContent = "Your session expired. Please log in again.";
+          }
+          return response;
+        }
+      });
+    }
+
+    async function responseMessage(response, fallback) {
+      const responseText = await response.text();
+      if (responseText) {
+        try {
+          const payload = JSON.parse(responseText);
+          if (typeof payload.detail === "string") return payload.detail;
+          if (typeof payload.message === "string") return payload.message;
+        } catch {
+          return fallback;
+        }
+      }
+      return fallback;
+    }
+
+    document.getElementById("login-tab").addEventListener("click", () => setMode(false));
+    document.getElementById("signup-tab").addEventListener("click", () => setMode(true));
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      message.textContent = "";
+      submit.disabled = true;
+      try {
+        const endpoint = isSignup ? "/api/auth/signup" : "/api/auth/login";
+        const body = {
+          email: form.email.value,
+          password: password.value
+        };
+        if (isSignup) {
+          body.firstName = form.firstName.value;
+          body.lastName = form.lastName.value;
+        }
+        const response = await fetch(endpoint, {
+          method: "POST",
+          credentials: "omit",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        if (!response.ok) {
+          message.textContent = await responseMessage(
+            response,
+            isSignup ? "Sign up failed. Check the details or try another email." : "Login failed. Check your email and password."
+          );
+          return;
+        }
+        const authResult = await response.json();
+        if (typeof authResult.accessToken !== "string" || !authResult.accessToken) {
+          throw new Error("Authentication response did not include a token");
+        }
+        accessToken = authResult.accessToken;
+        form.reset();
+        showApiCatalog();
+      } catch {
+        message.textContent = "Unable to authenticate or load the API catalog. Please try again.";
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    document.getElementById("logout").addEventListener("click", async () => {
+      const logoutMessage = document.getElementById("logout-message");
+      logoutMessage.textContent = "";
+      try {
+        const response = await fetch("/api/auth/logout", {
+          method: "POST",
+          credentials: "omit",
+          headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        if (response.status === 401) {
+          clearTokenAndReturnToLogin();
+          return;
+        }
+        if (!response.ok) {
+          throw new Error("Logout request failed");
+        }
+        clearTokenAndReturnToLogin();
+      } catch {
+        logoutMessage.textContent = "Unable to log out. Please try again.";
+      }
+    });
+  </script>
+</body>
+</html>

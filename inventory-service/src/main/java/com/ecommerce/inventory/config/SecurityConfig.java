@@ -85,6 +85,7 @@ public class SecurityConfig {
 								"/actuator/prometheus").permitAll()
 						.requestMatchers("/internal/**").permitAll()
 						.requestMatchers("/api/inventory/**").authenticated()
+						.requestMatchers("/v3/api-docs").hasRole("ADMIN")
 						.anyRequest().denyAll())
 				.oauth2ResourceServer(resourceServer -> resourceServer
 						.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
