@@ -1,0 +1,69 @@
+spring:
+  application:
+    name: order-service
+  cassandra:
+    keyspace-name: ${ORDER_CASSANDRA_KEYSPACE:ecommerce_orders}
+    contact-points: ${ORDER_CASSANDRA_CONTACT_POINTS:localhost}
+    port: ${ORDER_CASSANDRA_PORT:9042}
+    local-datacenter: ${ORDER_CASSANDRA_LOCAL_DATACENTER:datacenter1}
+    schema-action: create-if-not-exists
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: order-service-order-saga
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      observation-enabled: true
+
+server:
+  port: 8082
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+
+app:
+  openapi:
+    server-url: ${OPENAPI_SERVER_URL:http://localhost:8080}
+  jwt:
+    secret: ${JWT_SECRET}
+  inventory:
+    service-token: ${INVENTORY_SERVICE_TOKEN:}
+  saga:
+    commands-topic: ${ORDER_SAGA_COMMANDS_TOPIC:ecommerce.orders.saga.commands}
+    results-topic: ${ORDER_SAGA_RESULTS_TOPIC:ecommerce.orders.saga.results}
+    events-topic: ${ORDER_SAGA_EVENTS_TOPIC:ecommerce.orders.events}
+    dead-letter-topic: ${ORDER_SAGA_DLT_TOPIC:order-service-saga.DLT}
+
+management:
+  server:
+    port: 9000
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+  zipkin:
+    tracing:
+      endpoint: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:http://localhost:9411/api/v2/spans}
+
+logging:
+  structured:
+    format:
+      console: logstash
