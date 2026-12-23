@@ -2,6 +2,7 @@ package com.ecommerce.inventory.controller;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Hidden;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/internal/inventory/reservations")
 @RequiredArgsConstructor
+@Hidden
 public class InventoryOrderController {
 
 	private final InventoryService inventoryService;

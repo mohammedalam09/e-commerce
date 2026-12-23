@@ -56,8 +56,14 @@ public class InventoryReservation implements Persistable<UUID> {
 		return orderId;
 	}
 
-	public void addItem(UUID productId, int quantity) {
-		items.add(new InventoryReservationItem(this, productId, quantity));
+	public void addItem(InventoryProduct product, int quantity) {
+		items.add(new InventoryReservationItem(
+				this,
+				product.getId(),
+				quantity,
+				product.getSku(),
+				product.getPrice(),
+				product.getCurrency()));
 	}
 
 	public boolean hasSameItems(java.util.Map<UUID, Integer> requestedItems) {

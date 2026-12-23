@@ -26,6 +26,7 @@ import org.springframework.security.web.SecurityFilterChain;
 
 import com.ecommerce.cart.security.RequestUserIdentityFilter;
 import com.ecommerce.cart.service.TokenRevocationStore;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Configuration
 public class SecurityConfig {
@@ -70,5 +71,10 @@ public class SecurityConfig {
 				.oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults()))
 				.addFilterAfter(new RequestUserIdentityFilter(), BearerTokenAuthenticationFilter.class)
 				.build();
+	}
+
+	@Bean
+	ObjectMapper objectMapper() {
+		return new ObjectMapper().findAndRegisterModules();
 	}
 }

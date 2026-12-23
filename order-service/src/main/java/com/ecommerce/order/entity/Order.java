@@ -5,7 +5,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
-import com.ecommerce.order.dto.PlaceOrderRequest;
 import com.ecommerce.order.exception.OrderCannotBeCancelledException;
 
 public record Order(
@@ -14,6 +13,7 @@ public record Order(
 		String customerEmail,
 		OrderStatus status,
 		List<OrderItem> items,
+		Instant cartUpdatedAt,
 		Instant createdAt) {
 
 	public Order {
@@ -21,22 +21,41 @@ public record Order(
 	}
 
 	public static Order place(
-			UUID id, UUID customerId, String customerEmail, PlaceOrderRequest request) {
+			UUID id,
+			UUID customerId,
+			String customerEmail,
+			List<OrderItem> items,
+			Instant cartUpdatedAt) {
 		return new Order(
 				id,
 				customerId,
 				customerEmail,
 				OrderStatus.PENDING,
-				request.items().stream()
-						.map(item -> new OrderItem(item.productId(), item.quantity()))
-						.toList(),
+				items,
+				cartUpdatedAt,
 				Instant.now().truncatedTo(ChronoUnit.MILLIS));
 	}
 
 	public Order cancel() {
-		if (status != OrderStatus.PENDING) {
+		if (status != OrderStatus.CONFIRMED) {
 			throw new OrderCannotBeCancelledException();
 		}
-		return new Order(id, customerId, customerEmail, OrderStatus.CANCELLED, items, createdAt);
+		return new Order(
+				id, customerId, customerEmail, OrderStatus.CANCELLED, items, cartUpdatedAt, createdAt);
+	}
+
+	public Order confirm(List<OrderItem> reservedItems) {
+		if (status != OrderStatus.PENDING) {
+			return this;
+		}
+		return new Order(
+				id, customerId, customerEmail, OrderStatus.CONFIRMED, reservedItems, cartUpdatedAt, createdAt);
+	}
+
+	public Order fail() {
+		if (status != OrderStatus.PENDING) {
+			return this;
+		}
+		return new Order(id, customerId, customerEmail, OrderStatus.FAILED, items, cartUpdatedAt, createdAt);
 	}
 }

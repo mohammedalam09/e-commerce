@@ -22,6 +22,11 @@ public class GlobalExceptionHandler {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
 	}
 
+	@ExceptionHandler(IllegalArgumentException.class)
+	ProblemDetail handleInvalidOrderRequest(IllegalArgumentException exception) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+	}
+
 	@ExceptionHandler(FeignException.class)
 	ResponseEntity<ProblemDetail> handleInventoryFailure(FeignException exception) {
 		HttpStatus status = switch (exception.status()) {

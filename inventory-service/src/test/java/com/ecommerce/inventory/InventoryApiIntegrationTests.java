@@ -97,7 +97,10 @@ class InventoryApiIntegrationTests {
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(reservationRequest))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("RESERVED"));
+				.andExpect(jsonPath("$.status").value("RESERVED"))
+				.andExpect(jsonPath("$.items[0].sku").value("SKU-1"))
+				.andExpect(jsonPath("$.items[0].unitPrice").value(19.99))
+				.andExpect(jsonPath("$.items[0].currency").value("USD"));
 
 		mockMvc.perform(post("/internal/inventory/reservations")
 						.header("X-Service-Token", SERVICE_TOKEN)

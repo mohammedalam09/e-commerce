@@ -21,6 +21,9 @@ eureka:
     enabled: false
 
 app:
+  saga:
+    kafka:
+      enabled: false
   jwt:
     secret: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
   service-token: test-inventory-service-token-000000000000

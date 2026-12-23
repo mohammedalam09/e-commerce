@@ -8,7 +8,7 @@ x-spring-actuator-healthcheck: &spring-actuator-healthcheck
 services:
   # Application and platform services
   api-gateway:
-    mem_limit: 200m
+    mem_limit: 256m
     build:
       context: ./api-gateway
       dockerfile_inline: |
@@ -46,7 +46,7 @@ services:
     restart: unless-stopped
 
   discovery-service:
-    mem_limit: 200m
+    mem_limit: 256m
     build:
       context: ./discovery-service
       dockerfile_inline: |
@@ -69,7 +69,7 @@ services:
     restart: unless-stopped
 
   user-service:
-    mem_limit: 200m
+    mem_limit: 256m
     build:
       context: ./user-service
       dockerfile_inline: |
@@ -104,7 +104,7 @@ services:
     restart: unless-stopped
 
   order-service:
-    mem_limit: 200m
+    mem_limit: 256m
     build:
       context: ./order-service
       dockerfile_inline: |
@@ -126,6 +126,8 @@ services:
         condition: service_started
       redis:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     healthcheck: *spring-actuator-healthcheck
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
@@ -137,13 +139,17 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ORDER_SAGA_COMMANDS_TOPIC: ${ORDER_SAGA_COMMANDS_TOPIC:-ecommerce.orders.saga.commands}
+      ORDER_SAGA_RESULTS_TOPIC: ${ORDER_SAGA_RESULTS_TOPIC:-ecommerce.orders.saga.results}
+      ORDER_SAGA_EVENTS_TOPIC: ${ORDER_SAGA_EVENTS_TOPIC:-ecommerce.orders.events}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
     restart: unless-stopped
 
   cart-service:
-    mem_limit: 200m
+    mem_limit: 256m
     build:
       context: ./cart-service
       dockerfile_inline: |
@@ -159,6 +165,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
       discovery-service:
         condition: service_started
     healthcheck: *spring-actuator-healthcheck
@@ -166,6 +174,8 @@ services:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ORDER_EVENTS_TOPIC: ${ORDER_SAGA_EVENTS_TOPIC:-ecommerce.orders.events}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
@@ -173,7 +183,7 @@ services:
     restart: unless-stopped
 
   product-service:
-    mem_limit: 200m
+    mem_limit: 256m
     build:
       context: ./product-service
       dockerfile_inline: |
@@ -209,7 +219,7 @@ services:
     restart: unless-stopped
 
   inventory-service:
-    mem_limit: 200m
+    mem_limit: 256m
     build:
       context: ./inventory-service
       dockerfile_inline: |
@@ -229,6 +239,8 @@ services:
         condition: service_started
       redis:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     healthcheck: *spring-actuator-healthcheck
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
@@ -239,13 +251,16 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ORDER_SAGA_COMMANDS_TOPIC: ${ORDER_SAGA_COMMANDS_TOPIC:-ecommerce.orders.saga.commands}
+      ORDER_SAGA_RESULTS_TOPIC: ${ORDER_SAGA_RESULTS_TOPIC:-ecommerce.orders.saga.results}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
     restart: unless-stopped
 
   payment-service:
-    mem_limit: 200m
+    mem_limit: 256m
     build:
       context: ./payment-service
       dockerfile: Dockerfile
@@ -273,7 +288,7 @@ services:
     restart: unless-stopped
 
   shipping-service:
-    mem_limit: 200m
+    mem_limit: 256m
     build:
       context: ./shipping-service
       dockerfile: Dockerfile
@@ -301,7 +316,7 @@ services:
     restart: unless-stopped
 
   notification-service:
-    mem_limit: 200m
+    mem_limit: 256m
     build:
       context: ./notification-service
       dockerfile: Dockerfile
@@ -330,7 +345,7 @@ services:
 
   # Database services
   postgres-db:
-    mem_limit: 200m
+    mem_limit: 256m
     image: postgres:18
     entrypoint: ["/bin/bash", "/opt/start-postgres.sh"]
     environment:
@@ -491,7 +506,7 @@ services:
     restart: unless-stopped
 
   debezium-register:
-    mem_limit: 200m
+    mem_limit: 256m
     image: python:3.13-alpine
     depends_on:
       debezium-connect:
@@ -508,7 +523,7 @@ services:
 
   # Cache and temporary storage
   redis:
-    mem_limit: 200m
+    mem_limit: 256m
     image: redis:8-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
@@ -537,7 +552,7 @@ services:
     restart: unless-stopped
 
   prometheus:
-    mem_limit: 200m
+    mem_limit: 256m
     image: prom/prometheus:v3.5.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -556,7 +571,7 @@ services:
     restart: unless-stopped
 
   loki:
-    mem_limit: 200m
+    mem_limit: 256m
     image: grafana/loki:3.5.0
     command:
       - -config.file=/etc/loki/local-config.yaml
@@ -572,7 +587,7 @@ services:
     restart: unless-stopped
 
   alloy:
-    mem_limit: 200m
+    mem_limit: 256m
     image: grafana/alloy:v1.8.3
     command:
       - run

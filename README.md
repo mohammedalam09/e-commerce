@@ -151,9 +151,21 @@ User-service includes the user's role in new JWTs; to provision an administrator
 UPDATE users SET role = 'ADMIN' WHERE email = 'admin@example.com';
 ```
 
-Order placement asks inventory-service to reserve stock before saving the order; cancelling an
-order releases its reservation. These internal reservation endpoints are protected by a
-service-to-service token, are not exposed through API Gateway, and support idempotent retries.
+Order placement is an asynchronous Kafka saga. `POST /api/orders` accepts product IDs and positive
+quantities, persists a `PENDING` order, and returns HTTP `202` with its order ID; it does not accept
+prices from the caller or synchronously wait for inventory. The order-service publishes
+reservation commands and republishes pending orders for recovery. Inventory-service reserves stock
+and snapshots the authoritative SKU, unit price, and currency into its reservation in the same
+database transaction. Its result event supplies those snapshots to order-service, which persists
+them in both Cassandra order views before moving the order to `CONFIRMED`. A reservation rejection
+moves it to `FAILED`; failures writing the confirmed order trigger an idempotent Kafka release
+compensation. Saga consumers retry and route exhausted messages to their service DLTs. Checkout
+requires a UUID `Idempotency-Key` so retries return the existing order instead of creating duplicates.
+The cart version accompanies the saga result so a confirmed order cannot clear cart items added after
+checkout began. Cancelling a
+confirmed order still releases its reservation through the protected internal inventory API.
+`GET /api/orders/{orderId}` reads the authenticated customer's current order and item snapshots.
+Cart checkout returns HTTP `202` too and keeps the cart until it consumes a `CONFIRMED` order event.
 Inventory-service also has an internal fulfillment operation for the later shipping workflow.
 Inventory PostgreSQL runs with logical WAL replication. Debezium captures the
 `public.inventory_products` table, publishes its initial snapshot and subsequent changes to Kafka,
@@ -171,12 +183,14 @@ events that still fail after retries are sent to the
 `inventory/` project is unchanged; the running service is the new
 `inventory-service/`.
 Order-service accepts authenticated order placement at `POST /api/orders`; include product IDs and
-positive quantities in the request. Inventory reservations check stock before the order is saved.
-Orders can be cancelled while pending with `PATCH /api/orders/{orderId}/cancel`, which releases the
-reservation. Cassandra stores a customer/time-ordered history view and an order-ID lookup view;
-`GET /api/orders` returns at most the customer's latest 50 orders.
-Cart-service is registered with Eureka, independently protects its routes, and is available through
-the `/api/cart/**` gateway route; its domain APIs are not implemented yet.
+positive quantities in the request. The initial response is `202 Accepted` with `PENDING` status;
+poll `GET /api/orders/{orderId}` for the final `CONFIRMED` or `FAILED` status and, on success, the
+inventory-authoritative SKU/price/currency snapshot per item. `PATCH /api/orders/{orderId}/cancel`
+is available for confirmed orders and releases the reservation. Cassandra stores a
+customer/time-ordered history view and an order-ID lookup view; `GET /api/orders` returns at most
+the customer's latest 50 orders. Cart-service is registered with Eureka, independently protects
+its routes, and is available through the `/api/cart/**` gateway route; asynchronous checkout retains
+the cart until the order confirmation event is consumed.
 
 The new `payment-service/`, `shipping-service/`, and `notification-service/` modules are independent
 Spring Boot services and use MySQL with Flyway-managed schemas. Their APIs require a valid user JWT:

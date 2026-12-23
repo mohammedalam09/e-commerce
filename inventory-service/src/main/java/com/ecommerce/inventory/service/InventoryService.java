@@ -116,7 +116,8 @@ public class InventoryService {
 		quantities.forEach((productId, quantity) -> products.get(productId).reserve(quantity));
 
 		InventoryReservation reservation = new InventoryReservation(request.orderId());
-		quantities.forEach(reservation::addItem);
+		quantities.forEach((productId, quantity) ->
+				reservation.addItem(products.get(productId), quantity));
 		return ReservationResponse.from(reservationRepository.save(reservation));
 	}
 
@@ -125,7 +126,7 @@ public class InventoryService {
 		InventoryReservation reservation = reservationRepository.findByOrderId(orderId)
 				.orElse(null);
 		if (reservation == null) {
-			return new ReservationResponse(orderId, ReservationStatus.RELEASED);
+			return new ReservationResponse(orderId, ReservationStatus.RELEASED, List.of());
 		}
 		if (reservation.getStatus() == ReservationStatus.RELEASED) {
 			return ReservationResponse.from(reservation);

@@ -1,9 +1,11 @@
 package com.ecommerce.order.controller;
 
 import java.util.List;
+import java.net.URI;
+import java.time.Instant;
 import java.util.UUID;
 
-import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -11,7 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RequestHeader;
 
 import com.ecommerce.order.dto.OrderResponse;
 import com.ecommerce.order.dto.PlaceOrderRequest;
@@ -29,10 +31,16 @@ public class OrderController {
 	private final OrderService orderService;
 
 	@PostMapping
-	@ResponseStatus(HttpStatus.CREATED)
-	public OrderResponse place(@Valid @RequestBody PlaceOrderRequest request) {
+	public ResponseEntity<OrderResponse> place(
+			@RequestHeader(name = "Idempotency-Key") UUID idempotencyKey,
+			@RequestHeader(name = "X-Cart-Updated-At", required = false) Instant cartUpdatedAt,
+			@Valid @RequestBody PlaceOrderRequest request) {
 		var identity = RequestUserContext.current();
-		return orderService.place(identity.userId(), identity.email(), request);
+		OrderResponse accepted = orderService.place(
+				identity.userId(), identity.email(), idempotencyKey, cartUpdatedAt, request);
+		return ResponseEntity.accepted()
+				.location(URI.create("/api/orders/" + accepted.id()))
+				.body(accepted);
 	}
 
 	@GetMapping

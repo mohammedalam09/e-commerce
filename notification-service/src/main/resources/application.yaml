@@ -22,6 +22,8 @@ eureka:
     service-url:
       defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
 app:
+  openapi:
+    server-url: ${OPENAPI_SERVER_URL:http://localhost:8080}
   jwt:
     secret: ${JWT_SECRET}
 

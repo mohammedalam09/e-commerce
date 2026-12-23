@@ -25,6 +25,8 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
 app:
+  openapi:
+    server-url: ${OPENAPI_SERVER_URL:http://localhost:8080}
   cdc:
     topic: ${PRODUCT_CDC_TOPIC:ecommerce.inventory.public.inventory_products}
     dead-letter-topic: ${PRODUCT_CDC_DLT_TOPIC:product-service-inventory-cdc.DLT}

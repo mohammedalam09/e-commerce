@@ -1,5 +1,6 @@
 package com.ecommerce.order.persistence;
 
+import java.time.Instant;
 import java.util.List;
 
 import org.springframework.data.cassandra.core.mapping.Column;
@@ -30,11 +31,15 @@ public class OrderByCustomer {
 	@Column("items")
 	private List<OrderItemSnapshot> items;
 
+	@Column("cart_updated_at")
+	private Instant cartUpdatedAt;
+
 	public OrderByCustomer(Order order) {
 		key = new OrderByCustomerKey(order.customerId(), order.createdAt(), order.id());
 		customerEmail = order.customerEmail();
 		status = order.status();
 		items = order.items().stream().map(OrderItemSnapshot::from).toList();
+		cartUpdatedAt = order.cartUpdatedAt();
 	}
 
 	public Order toDomain() {
@@ -44,6 +49,7 @@ public class OrderByCustomer {
 				customerEmail,
 				status,
 				items.stream().map(OrderItemSnapshot::toDomain).toList(),
+				cartUpdatedAt,
 				key.getCreatedAt());
 	}
 }

@@ -16,6 +16,18 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: inventory-service-order-saga
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      observation-enabled: true
 
 server:
   port: 8085
@@ -26,9 +38,15 @@ eureka:
       defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
 
 app:
+  openapi:
+    server-url: ${OPENAPI_SERVER_URL:http://localhost:8080}
   jwt:
     secret: ${JWT_SECRET}
   service-token: ${INVENTORY_SERVICE_TOKEN}
+  saga:
+    commands-topic: ${ORDER_SAGA_COMMANDS_TOPIC:ecommerce.orders.saga.commands}
+    results-topic: ${ORDER_SAGA_RESULTS_TOPIC:ecommerce.orders.saga.results}
+    dead-letter-topic: ${INVENTORY_SAGA_DLT_TOPIC:inventory-service-saga.DLT}
 
 management:
   server:

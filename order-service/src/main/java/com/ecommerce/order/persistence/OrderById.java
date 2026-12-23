@@ -36,6 +36,9 @@ public class OrderById {
 	@Column("items")
 	private List<OrderItemSnapshot> items;
 
+	@Column("cart_updated_at")
+	private Instant cartUpdatedAt;
+
 	@Column("created_at")
 	private Instant createdAt;
 
@@ -45,6 +48,7 @@ public class OrderById {
 		customerEmail = order.customerEmail();
 		status = order.status();
 		items = order.items().stream().map(OrderItemSnapshot::from).toList();
+		cartUpdatedAt = order.cartUpdatedAt();
 		createdAt = order.createdAt();
 	}
 
@@ -55,6 +59,7 @@ public class OrderById {
 				customerEmail,
 				status,
 				items.stream().map(OrderItemSnapshot::toDomain).toList(),
+				cartUpdatedAt,
 				createdAt);
 	}
 }

@@ -1,5 +1,6 @@
 package com.ecommerce.inventory.entity;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -35,9 +36,27 @@ public class InventoryReservationItem {
 	@Column(nullable = false)
 	private int quantity;
 
-	InventoryReservationItem(InventoryReservation reservation, UUID productId, int quantity) {
+	@Column(length = 64)
+	private String sku;
+
+	@Column(name = "unit_price", precision = 12, scale = 2)
+	private BigDecimal unitPrice;
+
+	@Column(length = 3)
+	private String currency;
+
+	InventoryReservationItem(
+			InventoryReservation reservation,
+			UUID productId,
+			int quantity,
+			String sku,
+			BigDecimal unitPrice,
+			String currency) {
 		this.reservation = reservation;
 		this.productId = productId;
 		this.quantity = quantity;
+		this.sku = sku;
+		this.unitPrice = unitPrice;
+		this.currency = currency;
 	}
 }

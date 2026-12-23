@@ -2,13 +2,16 @@ package com.ecommerce.order;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -53,6 +56,7 @@ class OrderApiIntegrationTests {
 	private static final String BUYER_ID = "b9e92253-0d61-4169-b282-f3eb1a1b40e8";
 	private static final String OTHER_BUYER_ID = "c460d709-ebf9-41b8-ae96-54f86e76e70c";
 	private static final UUID ORDER_ID = UUID.fromString("96f30d45-9f62-4f4d-b839-332bcf137a43");
+	private static final UUID IDEMPOTENCY_KEY = UUID.fromString("f1b76fd2-a97c-4552-b1c0-7a74c75a7996");
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -75,7 +79,11 @@ class OrderApiIntegrationTests {
 	void authenticatedCustomerCanReadAndCancelOnlyTheirOrders() throws Exception {
 		OrderResponse pending = response(OrderStatus.PENDING);
 		when(orderService.place(
-				eq(UUID.fromString(BUYER_ID)), eq("buyer@example.com"), any(PlaceOrderRequest.class)))
+				eq(UUID.fromString(BUYER_ID)),
+				eq("buyer@example.com"),
+				eq(IDEMPOTENCY_KEY),
+				isNull(),
+				any(PlaceOrderRequest.class)))
 				.thenReturn(pending);
 		when(orderService.getAll(UUID.fromString(BUYER_ID))).thenReturn(List.of(pending));
 		when(orderService.getAll(UUID.fromString(OTHER_BUYER_ID))).thenReturn(List.of());
@@ -88,9 +96,11 @@ class OrderApiIntegrationTests {
 		mockMvc.perform(post("/api/orders")
 						.header("Authorization", "Bearer " + TOKEN)
 						.header("X-User-Id", BUYER_ID)
+						.header("Idempotency-Key", IDEMPOTENCY_KEY)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(validOrderRequest()))
-				.andExpect(status().isCreated())
+				.andExpect(status().isAccepted())
+				.andExpect(header().string("Location", "/api/orders/" + ORDER_ID))
 				.andExpect(jsonPath("$.status").value("PENDING"))
 				.andExpect(jsonPath("$.items.length()").value(1))
 				.andExpect(jsonPath("$.items[0].quantity").value(2));
@@ -132,6 +142,7 @@ class OrderApiIntegrationTests {
 		mockMvc.perform(post("/api/orders")
 						.header("Authorization", "Bearer " + TOKEN)
 						.header("X-User-Id", BUYER_ID)
+						.header("Idempotency-Key", IDEMPOTENCY_KEY)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"items":[]}
@@ -143,7 +154,8 @@ class OrderApiIntegrationTests {
 		return new OrderResponse(
 				ORDER_ID,
 				status,
-				List.of(new OrderItemResponse(UUID.randomUUID(), 2)),
+				List.of(new OrderItemResponse(
+						UUID.randomUUID(), 2, "SKU-123", new BigDecimal("19.99"), "USD")),
 				Instant.parse("2025-01-01T00:00:00Z"));
 	}
 
