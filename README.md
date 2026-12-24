@@ -11,6 +11,11 @@ services from the repository root:
 docker compose up --build
 ```
 
+This starts PostgreSQL, Redis, MongoDB, Kafka, the Eureka registry, the user, inventory, shipping,
+and notification services, and API Gateway. Open the Eureka dashboard at `http://localhost:8761`;
+use API Gateway at `http://localhost:8080` as the application entry point. The user API console is
+at `http://localhost:8080/Users/login`. Databases and Kafka stay inside the Compose network, with
+data persisted in named volumes.
 This starts the services in `docker-compose.yml`, including PostgreSQL, Redis, the Eureka registry,
 the user service, and API Gateway. On first startup, PostgreSQL provisions the service roles and
 databases, and Flyway creates the user schema before applying the address migrations. Open the
@@ -27,3 +32,6 @@ The user service exposes signup and login at `/api/auth/signup` and `/api/auth/l
 profile and account deletion endpoints at `/api/users`, and authenticated address create/list
 endpoints at `/api/user/address`, with partial updates via `PATCH` and delete at
 `/api/user/address/{addressId}`.
+
+Inventory, shipping, and notification register with Eureka automatically and listen on host ports
+8082, 8083, and 8084 respectively.

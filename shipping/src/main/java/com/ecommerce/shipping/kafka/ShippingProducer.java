@@ -13,11 +13,11 @@ import com.ecommerce.shipping.dto.ShipmentEvent;
 @Component
 public class ShippingProducer {
 
-    private final KafkaTemplate<String, ShipmentEvent> kafkaTemplate;
+    private final KafkaTemplate<Object, Object> kafkaTemplate;
     private final String shipmentEventsTopic;
 
     public ShippingProducer(
-            KafkaTemplate<String, ShipmentEvent> kafkaTemplate,
+            KafkaTemplate<Object, Object> kafkaTemplate,
             @Value("${shipping.kafka.shipment-events-topic}") String shipmentEventsTopic) {
         this.kafkaTemplate = kafkaTemplate;
         this.shipmentEventsTopic = shipmentEventsTopic;

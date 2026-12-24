@@ -18,6 +18,16 @@ spring:
         spring.json.value.default.type: com.ecommerce.shipping.dto.CarrierTrackingEvent
         spring.json.use.type.headers: false
 
+server:
+  port: ${SHIPPING_SERVER_PORT:8083}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
 shipping:
   kafka:
     shipment-events-topic: ${SHIPPING_EVENTS_TOPIC:shipping.events}

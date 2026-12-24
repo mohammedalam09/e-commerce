@@ -41,8 +41,77 @@ services:
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
     ports:
-      - "8080:8080"
-    healthcheck: *spring-actuator-healthcheck
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  inventory-postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ecommerce_inventory
+      POSTGRES_USER: ${POSTGRES_USER:-ecommerce}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - inventory-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:8
+    volumes:
+      - mongodb-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:4.1.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
     restart: unless-stopped
 
   discovery-service:
@@ -103,8 +172,90 @@ services:
       TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
     restart: unless-stopped
 
-  order-service:
-    mem_limit: 256m
+  inventory-service:
+    build:
+      context: ./inventory
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/inventoryService-*.jar /app/app.jar
+        EXPOSE 8082
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    depends_on:
+      inventory-postgres:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+    environment:
+      INVENTORY_DB_URL: jdbc:postgresql://inventory-postgres:5432/ecommerce_inventory
+      INVENTORY_DB_USERNAME: ${POSTGRES_USER:-ecommerce}
+      INVENTORY_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+    ports:
+      - "8082:8082"
+    restart: unless-stopped
+
+  shipping-service:
+    build:
+      context: ./shipping
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/shipping-*.jar /app/app.jar
+        EXPOSE 8083
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+    environment:
+      SHIPPING_MONGODB_URI: mongodb://mongodb:27017/ecommerce_shipping
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+    ports:
+      - "8083:8083"
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: ./notification
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/notification-*.jar /app/app.jar
+        EXPOSE 8084
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+    environment:
+      NOTIFICATION_MONGODB_URI: mongodb://mongodb:27017/ecommerce_notification
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+    ports:
+      - "8084:8084"
+    restart: unless-stopped
+
+  api-gateway:
     build:
       context: ./order-service
       dockerfile_inline: |
@@ -464,6 +615,8 @@ services:
 
 volumes:
   postgres-data:
+  inventory-postgres-data:
+  mongodb-data:
   order-cassandra-data:
   product-mongo-data:
   kafka-data:

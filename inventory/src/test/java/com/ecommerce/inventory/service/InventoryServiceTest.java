@@ -16,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.ecommerce.inventory.dto.InventoryRequest;
+import com.ecommerce.inventory.dto.StockResponse;
 import com.ecommerce.inventory.dto.StockReservationRequest;
 import com.ecommerce.inventory.dto.StockReservationResponse;
 import com.ecommerce.inventory.entity.Inventory;
@@ -42,6 +43,16 @@ class InventoryServiceTest {
 	@BeforeEach
 	void setUp() {
 		inventoryService = new InventoryService(inventoryRepository, transactionRepository, reservationRepository);
+	}
+
+	@Test
+	void getTotalAvailableStockReturnsQuantityAcrossLocations() {
+		when(inventoryRepository.sumAvailableQuantityByProductId("item-1")).thenReturn(25L);
+
+		StockResponse response = inventoryService.getTotalAvailableStock("item-1");
+
+		assertEquals("item-1", response.productId());
+		assertEquals(25L, response.availableQuantity());
 	}
 
 	@Test

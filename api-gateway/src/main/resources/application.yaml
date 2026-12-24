@@ -143,7 +143,7 @@ spring:
               metadata:
                 authenticated: false
             - id: inventory
-              uri: lb://INVENTORY-SERVICE
+              uri: lb://INVENTORY
               predicates:
                 - Path=/api/inventory/**
               metadata:
@@ -155,13 +155,13 @@ spring:
               metadata:
                 authenticated: true
             - id: shipping
-              uri: lb://SHIPPING-SERVICE
+              uri: lb://SHIPPING
               predicates:
                 - Path=/api/shipping/**
               metadata:
                 authenticated: true
             - id: notification
-              uri: lb://NOTIFICATION-SERVICE
+              uri: lb://NOTIFICATION
               predicates:
                 - Path=/api/notifications/**
               metadata:
