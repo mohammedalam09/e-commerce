@@ -19,7 +19,7 @@ public class JwtService {
 	private final JwtEncoder jwtEncoder;
 	private final long expirationSeconds;
 
-	public JwtService(JwtEncoder jwtEncoder, @Value("${app.jwt.expiration:PT1H}") java.time.Duration expiration) {
+	public JwtService(JwtEncoder jwtEncoder, @Value("${app.jwt.expiration:PT15M}") java.time.Duration expiration) {
 		this.jwtEncoder = jwtEncoder;
 		this.expirationSeconds = expiration.toSeconds();
 	}
@@ -31,7 +31,8 @@ public class JwtService {
 				.issuedAt(issuedAt)
 				.expiresAt(issuedAt.plus(expirationSeconds, ChronoUnit.SECONDS))
 				.id(UUID.randomUUID().toString())
-				.subject(user.getEmail())
+				.subject(user.getId().toString())
+				.claim("email", user.getEmail())
 				.claim("role", user.getRole().name())
 				.build();
 		return jwtEncoder.encode(JwtEncoderParameters.from(

@@ -3,6 +3,7 @@ package com.ecommerce.user;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.isEmptyOrNullString;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -24,6 +25,8 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -46,6 +49,9 @@ class UserApiIntegrationTests {
 
 	@Autowired
 	private InMemoryTokenRevocationStore revocationStore;
+
+	@Autowired
+	private JwtDecoder jwtDecoder;
 
 	@BeforeEach
 	void clearUsers() {
@@ -75,17 +81,25 @@ class UserApiIntegrationTests {
 
 		String registrationToken = JsonPath.read(
 				registration.getResponse().getContentAsString(), "$.accessToken");
+		var user = userRepository.findByEmail("buyer@example.com").orElseThrow();
+		var jwt = jwtDecoder.decode(registrationToken);
+		assertEquals(user.getId().toString(), jwt.getSubject());
+		assertEquals("buyer@example.com", jwt.getClaimAsString("email"));
+		assertEquals(900, jwt.getExpiresAt().getEpochSecond() - jwt.getIssuedAt().getEpochSecond());
 
-		mockMvc.perform(get("/api/users")
-						.header("Authorization", "Bearer " + registrationToken))
+		mockMvc.perform(authenticated(get("/api/users"), registrationToken, "buyer@example.com"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.email").value("buyer@example.com"))
 				.andExpect(jsonPath("$.firstName").value("Taylor"))
 				.andExpect(jsonPath("$.role").value("USER"))
 				.andExpect(jsonPath("$.password").doesNotExist());
 
-		mockMvc.perform(get("/api/users/me")
-						.header("Authorization", "Bearer " + registrationToken))
+		mockMvc.perform(get("/api/users")
+						.header("Authorization", "Bearer " + registrationToken)
+						.header("X-User-Id", "00000000-0000-0000-0000-000000000001"))
+				.andExpect(status().isUnauthorized());
+
+		mockMvc.perform(authenticated(get("/api/users/me"), registrationToken, "buyer@example.com"))
 				.andExpect(status().isNotFound());
 
 		String loginRequest = """
@@ -118,11 +132,9 @@ class UserApiIntegrationTests {
 				.andReturn();
 		String token = JsonPath.read(signup.getResponse().getContentAsString(), "$.accessToken");
 
-		mockMvc.perform(post("/api/auth/logout")
-						.header("Authorization", "Bearer " + token))
+		mockMvc.perform(authenticated(post("/api/auth/logout"), token, "delete@example.com"))
 				.andExpect(status().isNoContent());
-		mockMvc.perform(get("/api/users")
-						.header("Authorization", "Bearer " + token))
+		mockMvc.perform(authenticated(get("/api/users"), token, "delete@example.com"))
 				.andExpect(status().isUnauthorized());
 
 		MvcResult anotherSignup = mockMvc.perform(post("/api/auth/signup")
@@ -132,13 +144,15 @@ class UserApiIntegrationTests {
 				.andReturn();
 		String anotherToken = JsonPath.read(
 				anotherSignup.getResponse().getContentAsString(), "$.accessToken");
+		String anotherUserId = userRepository.findByEmail("remove@example.com")
+				.orElseThrow()
+				.getId()
+				.toString();
 
-		mockMvc.perform(delete("/api/users")
-						.header("Authorization", "Bearer " + anotherToken))
+		mockMvc.perform(authenticated(delete("/api/users"), anotherToken, "remove@example.com"))
 				.andExpect(status().isNoContent());
 		assertFalse(userRepository.existsByEmail("remove@example.com"));
-		mockMvc.perform(get("/api/users")
-						.header("Authorization", "Bearer " + anotherToken))
+		mockMvc.perform(authenticatedWithId(get("/api/users"), anotherToken, anotherUserId))
 				.andExpect(status().isUnauthorized());
 	}
 
@@ -161,8 +175,7 @@ class UserApiIntegrationTests {
 				}
 				""";
 
-		MvcResult created = mockMvc.perform(post("/api/user/address")
-						.header("Authorization", "Bearer " + ownerToken)
+		MvcResult created = mockMvc.perform(authenticated(post("/api/user/address"), ownerToken, "address-owner@example.com")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(homeAddress))
 				.andExpect(status().isCreated())
@@ -171,19 +184,17 @@ class UserApiIntegrationTests {
 				.andReturn();
 		String homeAddressId = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
 
-		mockMvc.perform(get("/api/user/address")
-						.header("Authorization", "Bearer " + ownerToken))
+		mockMvc.perform(authenticated(get("/api/user/address"), ownerToken, "address-owner@example.com"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.length()").value(1))
 				.andExpect(jsonPath("$[0].addressLine1").value("123 Main Street"));
 
-		mockMvc.perform(get("/api/user/address")
-						.header("Authorization", "Bearer " + otherUserToken))
+		mockMvc.perform(authenticated(get("/api/user/address"), otherUserToken, "address-other@example.com"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.length()").value(0));
 
-		mockMvc.perform(patch("/api/user/address/{addressId}", homeAddressId)
-						.header("Authorization", "Bearer " + otherUserToken)
+		mockMvc.perform(authenticated(patch("/api/user/address/{addressId}", homeAddressId),
+						otherUserToken, "address-other@example.com")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"label":"Unauthorized edit"}
@@ -194,8 +205,8 @@ class UserApiIntegrationTests {
 				.replace("\"Home\"", "\"Office\"")
 				.replace("\"123 Main Street\"", "\"500 Market Street\"")
 				.replace("\"Apt 4\"", "null");
-		MvcResult secondAddress = mockMvc.perform(post("/api/user/address")
-						.header("Authorization", "Bearer " + ownerToken)
+		MvcResult secondAddress = mockMvc.perform(authenticated(post("/api/user/address"),
+						ownerToken, "address-owner@example.com")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(officeAddress))
 				.andExpect(status().isCreated())
@@ -204,8 +215,8 @@ class UserApiIntegrationTests {
 		String officeAddressId = JsonPath.read(
 				secondAddress.getResponse().getContentAsString(), "$.id");
 
-		mockMvc.perform(patch("/api/user/address/{addressId}", homeAddressId)
-						.header("Authorization", "Bearer " + ownerToken)
+		mockMvc.perform(authenticated(patch("/api/user/address/{addressId}", homeAddressId),
+						ownerToken, "address-owner@example.com")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"label":"Primary Home","phoneNumber":"+1-555-0199","addressLine2":""}
@@ -217,8 +228,7 @@ class UserApiIntegrationTests {
 				.andExpect(jsonPath("$.addressLine2").doesNotExist())
 				.andExpect(jsonPath("$.defaultAddress").value(true));
 
-		mockMvc.perform(get("/api/user/address")
-						.header("Authorization", "Bearer " + ownerToken))
+		mockMvc.perform(authenticated(get("/api/user/address"), ownerToken, "address-owner@example.com"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.length()").value(2))
 				.andExpect(jsonPath("$[0].label").value("Primary Home"))
@@ -226,11 +236,11 @@ class UserApiIntegrationTests {
 				.andExpect(jsonPath("$[1].label").value("Office"))
 				.andExpect(jsonPath("$[1].defaultAddress").value(false));
 
-		mockMvc.perform(delete("/api/user/address/{addressId}", officeAddressId)
-						.header("Authorization", "Bearer " + ownerToken))
+		mockMvc.perform(authenticated(delete("/api/user/address/{addressId}", officeAddressId),
+						ownerToken, "address-owner@example.com"))
 				.andExpect(status().isNoContent());
-		mockMvc.perform(delete("/api/user/address/{addressId}", officeAddressId)
-						.header("Authorization", "Bearer " + ownerToken))
+		mockMvc.perform(authenticated(delete("/api/user/address/{addressId}", officeAddressId),
+						ownerToken, "address-owner@example.com"))
 				.andExpect(status().isNotFound());
 		mockMvc.perform(get("/api/users/addresses"))
 				.andExpect(status().isUnauthorized());
@@ -266,8 +276,7 @@ class UserApiIntegrationTests {
 				.andReturn();
 		String token = JsonPath.read(signup.getResponse().getContentAsString(), "$.accessToken");
 
-		mockMvc.perform(get("/v3/api-docs")
-						.header("Authorization", "Bearer " + token))
+		mockMvc.perform(authenticated(get("/v3/api-docs"), token, "swagger@example.com"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.servers[0].url").value("http://localhost:8080"))
 				.andExpect(jsonPath("$.paths['/api/auth/signup']").exists())
@@ -297,6 +306,25 @@ class UserApiIntegrationTests {
 				.andExpect(status().isCreated())
 				.andReturn();
 		return JsonPath.read(signup.getResponse().getContentAsString(), "$.accessToken");
+	}
+
+	private MockHttpServletRequestBuilder authenticated(
+			MockHttpServletRequestBuilder request,
+			String token,
+			String email) {
+		return authenticatedWithId(
+				request,
+				token,
+				userRepository.findByEmail(email).orElseThrow().getId().toString());
+	}
+
+	private MockHttpServletRequestBuilder authenticatedWithId(
+			MockHttpServletRequestBuilder request,
+			String token,
+			String userId) {
+		return request
+				.header("Authorization", "Bearer " + token)
+				.header("X-User-Id", userId);
 	}
 
 	@TestConfiguration
