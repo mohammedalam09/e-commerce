@@ -16,37 +16,44 @@ import com.ecommerce.user.exception.UserNotFoundException;
 import com.ecommerce.user.repository.AddressRepository;
 import com.ecommerce.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AddressService {
 
 	private final AddressRepository addressRepository;
 	private final UserRepository userRepository;
 
 	@Transactional
-	public AddressResponse create(String email, AddressRequest request) {
-		User user = getUser(email);
+	public AddressResponse create(UUID userId, AddressRequest request) {
+		User user = getUser(userId);
 		if (request.defaultAddress()) {
 			clearDefaultAddress(user.getId());
 		}
 		Address address = new Address(user);
 		updateDetails(address, request);
-		return AddressResponse.from(addressRepository.save(address));
+		Address savedAddress = addressRepository.save(address);
+		log.info("Address created: userId={}, addressId={}", userId, savedAddress.getId());
+		return AddressResponse.from(savedAddress);
 	}
 
 	@Transactional(readOnly = true)
-	public List<AddressResponse> getAll(String email) {
-		User user = getUser(email);
-		return addressRepository.findAllByUserIdOrderByDefaultAddressDescCreatedAtDesc(user.getId())
+	public List<AddressResponse> getAll(UUID userId) {
+		User user = getUser(userId);
+		List<AddressResponse> addresses = addressRepository
+				.findAllByUserIdOrderByDefaultAddressDescCreatedAtDesc(user.getId())
 				.stream()
 				.map(AddressResponse::from)
 				.toList();
+		log.debug("Fetched addresses: userId={}, count={}", userId, addresses.size());
+		return addresses;
 	}
 
 	@Transactional
-	public AddressResponse update(String email, UUID addressId, AddressPatchRequest request) {
-		User user = getUser(email);
+	public AddressResponse update(UUID userId, UUID addressId, AddressPatchRequest request) {
+		User user = getUser(userId);
 		Address address = getAddress(addressId, user.getId());
 		if (Boolean.TRUE.equals(request.defaultAddress())) {
 			address.setDefaultAddress(false);
@@ -63,17 +70,20 @@ public class AddressService {
 				request.postalCode(),
 				request.country(),
 				request.defaultAddress());
-		return AddressResponse.from(addressRepository.save(address));
+		Address savedAddress = addressRepository.save(address);
+		log.info("Address updated: userId={}, addressId={}", userId, addressId);
+		return AddressResponse.from(savedAddress);
 	}
 
 	@Transactional
-	public void delete(String email, UUID addressId) {
-		User user = getUser(email);
+	public void delete(UUID userId, UUID addressId) {
+		User user = getUser(userId);
 		addressRepository.delete(getAddress(addressId, user.getId()));
+		log.info("Address deleted: userId={}, addressId={}", userId, addressId);
 	}
 
-	private User getUser(String email) {
-		return userRepository.findByEmail(email).orElseThrow(UserNotFoundException::new);
+	private User getUser(UUID userId) {
+		return userRepository.findById(userId).orElseThrow(UserNotFoundException::new);
 	}
 
 	private Address getAddress(UUID addressId, UUID userId) {

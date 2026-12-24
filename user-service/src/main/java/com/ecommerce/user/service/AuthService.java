@@ -13,9 +13,11 @@ import com.ecommerce.user.exception.UserAlreadyExistsException;
 import com.ecommerce.user.repository.UserRepository;
 import org.springframework.security.oauth2.jwt.Jwt;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuthService {
 
 	private final UserRepository userRepository;
@@ -35,6 +37,7 @@ public class AuthService {
 				passwordEncoder.encode(request.password()),
 				request.firstName().trim(),
 				request.lastName().trim()));
+		log.info("User account created: userId={}", user.getId());
 		return tokenResponse(user);
 	}
 
@@ -42,12 +45,17 @@ public class AuthService {
 	public AuthResponse login(LoginRequest request) {
 		User user = userRepository.findByEmail(normalizeEmail(request.email()))
 				.filter(candidate -> passwordEncoder.matches(request.password(), candidate.getPassword()))
-				.orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
+				.orElseThrow(() -> {
+					log.warn("Login failed: invalid credentials");
+					return new BadCredentialsException("Invalid email or password");
+				});
+		log.info("User logged in: userId={}", user.getId());
 		return tokenResponse(user);
 	}
 
 	public void logout(Jwt jwt) {
 		tokenRevocationService.revoke(jwt);
+		log.info("User logged out: userId={}", jwt.getSubject());
 	}
 
 	private AuthResponse tokenResponse(User user) {
