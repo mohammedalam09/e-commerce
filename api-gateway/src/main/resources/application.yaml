@@ -39,7 +39,7 @@ spring:
               predicates:
                 - Path=/api/cart/**
             - id: inventory
-              uri: lb://INVENTORY-SERVICE
+              uri: lb://INVENTORY
               predicates:
                 - Path=/api/inventory/**
               filters:
@@ -49,11 +49,11 @@ spring:
               predicates:
                 - Path=/api/payments/**
             - id: shipping
-              uri: lb://SHIPPING-SERVICE
+              uri: lb://SHIPPING
               predicates:
                 - Path=/api/shipping/**
             - id: notification
-              uri: lb://NOTIFICATION-SERVICE
+              uri: lb://NOTIFICATION
               predicates:
                 - Path=/api/notifications/**
 

@@ -37,7 +37,7 @@ public class InventoryController {
 
 	@GetMapping("/{productId}")
 	public StockResponse getStock(@PathVariable String productId) {
-		return inventoryService.getAvailableStock(productId);
+		return inventoryService.getTotalAvailableStock(productId);
 	}
 
 	@PutMapping("/{productId}")

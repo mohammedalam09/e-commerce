@@ -50,7 +50,7 @@ public class InventoryService {
 		Inventory inventory = inventoryRepository.findForUpdate(
 				request.productId(), request.sellerId(), request.warehouseId())
 				.orElseGet(() -> newInventory(request));
-		inventory.setAvailableQuantity(addQuantity(inventory.getAvailableQuantity(), request.quantity()));
+		inventory.setAvailableQuantity(addQuantity(inventory.getAvailableQuantity(), request.quantity()));//current+additional
 		inventory.setUpdatedAt(LocalDateTime.now());
 		inventoryRepository.save(inventory);
 		recordTransaction(inventory, null, request.quantity(), InventoryTransactionType.STOCK_ADDED, "Stock added");
@@ -58,8 +58,10 @@ public class InventoryService {
 	}
 
 	@Transactional(readOnly = true)
-	public StockResponse getAvailableStock(String productId) {
-		return new StockResponse(productId, inventoryRepository.sumAvailableQuantityByProductId(productId));
+	public StockResponse getTotalAvailableStock(String productId) {
+		Long totalAvailableQuantity =
+				inventoryRepository.sumAvailableQuantityByProductId(productId);
+		return new StockResponse(productId, totalAvailableQuantity);
 	}
 
 	@Transactional
@@ -88,7 +90,7 @@ public class InventoryService {
 		}
 
 		inventory.setAvailableQuantity(inventory.getAvailableQuantity() - request.quantity());
-		inventory.setReservedQuantity(addQuantity(inventory.getReservedQuantity(), request.quantity()));
+		inventory.setReservedQuantity(addQuantity(inventory.getReservedQuantity(), request.quantity()));//adding the current + new reserved quantity
 		inventory.setUpdatedAt(LocalDateTime.now());
 		inventoryRepository.save(inventory);
 
@@ -106,6 +108,7 @@ public class InventoryService {
 		recordTransaction(inventory, request.orderId(), request.quantity(),
 				InventoryTransactionType.STOCK_RESERVED, "Stock reserved");
 		return StockReservationResponse.from(reservation);
+		//from is a static factory method on StockReservationResponse. It likely copies the relevant values from the reservation entity into a response object, so the service can return response data rather than the entity itself.
 	}
 
 	@Transactional
