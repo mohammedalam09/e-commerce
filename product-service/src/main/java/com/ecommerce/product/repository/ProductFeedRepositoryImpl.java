@@ -23,12 +23,12 @@ public class ProductFeedRepositoryImpl implements ProductFeedRepository {
 
 	@Override
 	public Page<Product> findFeed(
-			String brand, String color, String size, boolean availableOnly, Pageable pageable) {
+			String brand, String color, String productSize, boolean availableOnly, Pageable pageable) {
 		List<Criteria> filters = new ArrayList<>();
 		filters.add(Criteria.where("active").is(true));
 		addCaseInsensitiveFilter(filters, "brand", brand);
 		addCaseInsensitiveFilter(filters, "color", color);
-		addCaseInsensitiveFilter(filters, "size", size);
+		addCaseInsensitiveFilter(filters, "size", productSize);
 		if (availableOnly) {
 			filters.add(Criteria.where("availableQuantity").gt(0));
 		}

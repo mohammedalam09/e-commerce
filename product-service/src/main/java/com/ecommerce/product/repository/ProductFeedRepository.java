@@ -7,5 +7,6 @@ import com.ecommerce.product.entity.Product;
 
 public interface ProductFeedRepository {
 
-	Page<Product> findFeed(String brand, String color, String size, boolean availableOnly, Pageable pageable);
+	Page<Product> findFeed(
+			String brand, String color, String productSize, boolean availableOnly, Pageable pageable);
 }

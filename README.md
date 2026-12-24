@@ -124,9 +124,9 @@ independently validate JWTs; user, order, and inventory also validate forwarded 
 applicable. Set `JWT_SECRET` in the ignored
 root `.env`; the identity service, gateway, and downstream services must use the same Base64 key.
 Product-service provides public, read-only product-feed APIs; inventory-service owns catalog and
-stock changes. The feed supports optional `brand`, `color`, `size`, and `availableOnly` filters,
-plus standard page/size parameters, for example
-`GET /api/products?brand=Acme&color=Blue&size=M&availableOnly=true&page=0&size=20`. User-interest
+stock changes. The feed supports optional `brand`, `color`, `productSize`, and `availableOnly`
+filters, plus standard page/size parameters, for example
+`GET /api/products?brand=Acme&color=Blue&productSize=M&availableOnly=true&page=0&size=20`. User-interest
 personalization requires interest data and is not implemented yet.
 
 Inventory-service admin endpoints (via `http://localhost:8080`) require an `ADMIN` JWT:

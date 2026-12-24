@@ -22,7 +22,9 @@ public class InventoryProductCdcListener {
 
 	@KafkaListener(topics = "${app.cdc.topic}")
 	public void consume(String event) throws IOException {
-		JsonNode envelope = objectMapper.readTree(event);
+		JsonNode eventEnvelope = objectMapper.readTree(event);
+		JsonNode payload = eventEnvelope.path("payload");
+		JsonNode envelope = payload.isObject() ? payload : eventEnvelope;
 		JsonNode after = envelope.path("after");
 		if (after.isMissingNode() || after.isNull()) {
 			JsonNode before = envelope.path("before");

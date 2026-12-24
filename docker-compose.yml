@@ -384,12 +384,18 @@ services:
       MAX_HEAP_SIZE: ${CASSANDRA_MAX_HEAP_SIZE:-512M}
       HEAP_NEWSIZE: ${CASSANDRA_HEAP_NEWSIZE:-100M}
       JVM_EXTRA_OPTS: ${CASSANDRA_JVM_EXTRA_OPTS:--XX:MaxDirectMemorySize=512M}
+      ORDER_CASSANDRA_KEYSPACE: ${ORDER_CASSANDRA_KEYSPACE:-ecommerce_orders}
     ports:
       - "9042:9042"
     volumes:
       - order-cassandra-data:/var/lib/cassandra
     healthcheck:
-      test: ["CMD-SHELL", "cqlsh -e 'DESCRIBE CLUSTER' >/dev/null 2>&1"]
+      test:
+        - CMD-SHELL
+        - >-
+          cqlsh -e "CREATE KEYSPACE IF NOT EXISTS $${ORDER_CASSANDRA_KEYSPACE}
+          WITH replication = {'class':'SimpleStrategy','replication_factor':1};"
+          >/dev/null 2>&1
       interval: 10s
       timeout: 10s
       retries: 20
@@ -494,8 +500,8 @@ services:
       STATUS_STORAGE_REPLICATION_FACTOR: 1
       KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
       VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
-      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
-      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
       KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
     healthcheck:
       test: [ "CMD-SHELL", "curl -fsS http://localhost:8083/connectors >/dev/null" ]

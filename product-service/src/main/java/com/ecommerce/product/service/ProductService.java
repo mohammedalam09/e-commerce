@@ -19,9 +19,9 @@ public class ProductService {
 	private final ProductRepository productRepository;
 
 	public Page<ProductResponse> getAll(
-			String brand, String color, String size, boolean availableOnly, Pageable pageable) {
+			String brand, String color, String productSize, boolean availableOnly, Pageable pageable) {
 		return productRepository.findFeed(
-						blankToNull(brand), blankToNull(color), blankToNull(size), availableOnly, pageable)
+						blankToNull(brand), blankToNull(color), blankToNull(productSize), availableOnly, pageable)
 				.map(ProductResponse::from);
 	}
 
