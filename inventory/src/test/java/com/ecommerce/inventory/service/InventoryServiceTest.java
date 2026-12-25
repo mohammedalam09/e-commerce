@@ -25,6 +25,8 @@ import com.ecommerce.inventory.entity.ReservationStatus;
 import com.ecommerce.inventory.entity.StockReservation;
 import com.ecommerce.inventory.exception.InsufficientStockException;
 import com.ecommerce.inventory.repository.InventoryRepository;
+import com.ecommerce.inventory.entity.InventoryProduct;
+import com.ecommerce.inventory.repository.InventoryProductRepository;
 import com.ecommerce.inventory.repository.InventoryTransactionRepository;
 import com.ecommerce.inventory.repository.StockReservationRepository;
 
@@ -37,12 +39,18 @@ class InventoryServiceTest {
 	private InventoryTransactionRepository transactionRepository;
 	@Mock
 	private StockReservationRepository reservationRepository;
+	@Mock
+	private InventoryProductRepository inventoryProductRepository;
 
 	private InventoryService inventoryService;
 
 	@BeforeEach
 	void setUp() {
-		inventoryService = new InventoryService(inventoryRepository, transactionRepository, reservationRepository);
+		inventoryService = new InventoryService(
+				inventoryRepository,
+				transactionRepository,
+				reservationRepository,
+				inventoryProductRepository);
 	}
 
 	@Test
@@ -59,12 +67,19 @@ class InventoryServiceTest {
 	void addStockCreatesInventoryWithRequestedQuantity() {
 		when(inventoryRepository.findForUpdate("item-1", 10L, 20L)).thenReturn(Optional.empty());
 		when(inventoryRepository.save(any(Inventory.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(inventoryProductRepository.findByProductId("item-1")).thenReturn(Optional.empty());
+		when(inventoryProductRepository.sumAvailableQuantityByProductId("item-1")).thenReturn(7L);
 
 		Inventory inventory = inventoryService.addStock(new InventoryRequest("item-1", 10L, 20L, 7));
 
 		assertEquals(7, inventory.getAvailableQuantity());
 		assertEquals(0, inventory.getReservedQuantity());
 		verify(transactionRepository).save(any(InventoryTransaction.class));
+		var saved = org.mockito.ArgumentCaptor.forClass(InventoryProduct.class);
+		verify(inventoryProductRepository).save(saved.capture());
+		assertEquals("item-1", saved.getValue().getProductId());
+		assertEquals("SKU-item-1", saved.getValue().getSku());
+		assertEquals(7, saved.getValue().getAvailableQuantity());
 	}
 
 	@Test

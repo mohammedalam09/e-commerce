@@ -46,6 +46,7 @@ services:
 
   inventory-postgres:
     image: postgres:18
+    command: ["postgres", "-c", "wal_level=logical"]
     environment:
       POSTGRES_DB: ecommerce_inventory
       POSTGRES_USER: ${POSTGRES_USER:-ecommerce}
@@ -58,6 +59,24 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+
+  inventory-products-schema:
+    image: postgres:18
+    depends_on:
+      inventory-postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: inventory-postgres
+      PGPORT: 5432
+      PGDATABASE: ecommerce_inventory
+      PGUSER: ${POSTGRES_USER:-ecommerce}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./infrastructure/debezium/inventory-products.sql:/opt/inventory-products.sql:ro
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - "psql -v ON_ERROR_STOP=1 -f /opt/inventory-products.sql"
+    restart: "no"
 
   redis:
     mem_limit: 256m
@@ -196,6 +215,8 @@ services:
     depends_on:
       inventory-postgres:
         condition: service_healthy
+      inventory-products-schema:
+        condition: service_completed_successfully
       discovery-service:
         condition: service_started
     environment:
@@ -205,6 +226,12 @@ services:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
     ports:
       - "8082:8082"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/8082'"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 45s
     restart: unless-stopped
 
   shipping-service:
@@ -360,8 +387,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
-#      debezium-register:
-#        condition: service_completed_successfully
+      debezium-register:
+        condition: service_completed_successfully
       discovery-service:
         condition: service_started
     healthcheck: *spring-actuator-healthcheck
@@ -460,51 +487,54 @@ services:
       retries: 10
     restart: unless-stopped
 
-#  debezium-connect:
-#    mem_limit: 512m
-#    image: quay.io/debezium/connect:3.2.0.Final
-#    depends_on:
-#      kafka:
-#        condition: service_healthy
-#      postgres-db:
-#        condition: service_healthy
-#    environment:
-#      BOOTSTRAP_SERVERS: kafka:9092
-#      GROUP_ID: 1
-#      CONFIG_STORAGE_TOPIC: debezium-connect-configs
-#      OFFSET_STORAGE_TOPIC: debezium-connect-offsets
-#      STATUS_STORAGE_TOPIC: debezium-connect-status
-#      CONFIG_STORAGE_REPLICATION_FACTOR: 1
-#      OFFSET_STORAGE_REPLICATION_FACTOR: 1
-#      STATUS_STORAGE_REPLICATION_FACTOR: 1
-#      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
-#      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
-#      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
-#      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
-#      KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
-#    healthcheck:
-#      test: [ "CMD-SHELL", "curl -fsS http://localhost:8083/connectors >/dev/null" ]
-#      interval: 10s
-#      timeout: 5s
-#      retries: 15
-#      start_period: 60s
-#    restart: unless-stopped
+  debezium-connect:
+    mem_limit: 768m
+    image: quay.io/debezium/connect:3.2.0.Final
+    depends_on:
+      kafka:
+        condition: service_healthy
+      inventory-postgres:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: 1
+      CONFIG_STORAGE_TOPIC: debezium-connect-configs
+      OFFSET_STORAGE_TOPIC: debezium-connect-offsets
+      STATUS_STORAGE_TOPIC: debezium-connect-status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx384m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/connectors >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+    restart: unless-stopped
 
-#  debezium-register:
-#    mem_limit: 256m
-#    image: python:3.13-alpine
-#    depends_on:
-#      debezium-connect:
-#        condition: service_started
-#    environment:
-#      CONNECT_URL: http://debezium-connect:8083
-#      INVENTORY_DB_NAME: ${INVENTORY_DB_NAME:-ecommerce_inventory}
-#      INVENTORY_DB_USERNAME: ${INVENTORY_DB_USER:-${INVENTORY_DB_ADMIN:-inventory_service}}
-#      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
-#    volumes:
-#      - ./infrastructure/debezium/register-inventory-connector.py:/opt/register-inventory-connector.py:ro
-#    command: ["python", "/opt/register-inventory-connector.py"]
-#    restart: on-failure
+  debezium-register:
+    mem_limit: 128m
+    image: python:3.13-alpine
+    depends_on:
+      debezium-connect:
+        condition: service_healthy
+      inventory-products-schema:
+        condition: service_completed_successfully
+      inventory-service:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://debezium-connect:8083
+      INVENTORY_CDC_DB_USER: ${POSTGRES_USER:-ecommerce}
+      INVENTORY_CDC_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./infrastructure/debezium/register-inventory-connector.py:/opt/register-inventory-connector.py:ro
+    command: ["python", "/opt/register-inventory-connector.py"]
+    restart: on-failure
 
   # Observability services
   zipkin:

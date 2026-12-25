@@ -35,3 +35,15 @@ endpoints at `/api/user/address`, with partial updates via `PATCH` and delete at
 
 Inventory, shipping, and notification register with Eureka automatically and listen on host ports
 8082, 8083, and 8084 respectively.
+
+## Inventory CDC
+
+The Inventory database starts with PostgreSQL logical WAL enabled. Compose provisions
+`ecommerce_inventory.public.inventory_products`, and Debezium streams its row changes to Kafka topic
+`ecommerce.inventory.public.inventory_products`. The existing Product Service CDC listener consumes
+the Debezium envelopes and projects active products into MongoDB; inactive or deleted source rows
+are removed from the product feed. The Inventory Service maintains the source table from stock write
+operations. `InventoryRequest` may include `sku`, `brand`, `color`, `size`, `price`, `currency`, and
+`active`; omitted catalog fields default to `SKU-<productId>`, `0`, `USD`, and `active=true`. The
+`available_quantity` projection is recalculated across seller and warehouse inventory rows after each
+stock mutation. The Product Service remains read-only.

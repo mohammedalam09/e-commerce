@@ -3,6 +3,7 @@ package com.ecommerce.product;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.io.IOException;
 import java.util.UUID;
@@ -52,6 +53,36 @@ class InventoryProductCdcListenerTests {
 	}
 
 	@Test
+	void unwrapsSchemaEnabledDebeziumEnvelope() throws IOException {
+		listener.consume("""
+				{
+				  "schema": {},
+				  "payload": {
+				    "op": "c",
+				    "after": {
+				      "id": "%s",
+				      "sku": "SKU-1",
+				      "brand": "Acme",
+				      "color": "Blue",
+				      "size": "M",
+				      "price": "12.50",
+				      "currency": "USD",
+				      "available_quantity": 4,
+				      "active": true,
+				      "created_at": "2026-01-01T10:00:00Z",
+				      "updated_at": "2026-01-01T10:00:00Z"
+				    }
+				  }
+				}
+				""".formatted(PRODUCT_ID));
+
+		var saved = org.mockito.ArgumentCaptor.forClass(Product.class);
+		verify(productRepository).save(saved.capture());
+		assertEquals(PRODUCT_ID, saved.getValue().getId());
+		assertEquals(4, saved.getValue().getAvailableQuantity());
+	}
+
+	@Test
 	void removesInactiveProductsFromThePublicFeed() throws IOException {
 		listener.consume("""
 				{
@@ -86,5 +117,12 @@ class InventoryProductCdcListenerTests {
 				""".formatted(PRODUCT_ID));
 
 		verify(productRepository).deleteById(PRODUCT_ID);
+	}
+
+	@Test
+	void ignoresKafkaTombstonesAfterDeleteEvents() throws IOException {
+		listener.consume(null);
+
+		verifyNoInteractions(productRepository);
 	}
 }

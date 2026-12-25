@@ -1,5 +1,6 @@
 package com.ecommerce.inventory.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -13,6 +14,7 @@ import com.ecommerce.inventory.dto.StockResponse;
 import com.ecommerce.inventory.dto.StockReservationRequest;
 import com.ecommerce.inventory.dto.StockReservationResponse;
 import com.ecommerce.inventory.entity.Inventory;
+import com.ecommerce.inventory.entity.InventoryProduct;
 import com.ecommerce.inventory.entity.InventoryTransaction;
 import com.ecommerce.inventory.entity.InventoryTransactionType;
 import com.ecommerce.inventory.entity.ReservationStatus;
@@ -22,6 +24,7 @@ import com.ecommerce.inventory.exception.InvalidReservationStateException;
 import com.ecommerce.inventory.exception.InventoryNotFoundException;
 import com.ecommerce.inventory.exception.ReservationNotFoundException;
 import com.ecommerce.inventory.repository.InventoryRepository;
+import com.ecommerce.inventory.repository.InventoryProductRepository;
 import com.ecommerce.inventory.repository.InventoryTransactionRepository;
 import com.ecommerce.inventory.repository.StockReservationRepository;
 
@@ -31,14 +34,17 @@ public class InventoryService {
 	private final InventoryRepository inventoryRepository;
 	private final InventoryTransactionRepository transactionRepository;
 	private final StockReservationRepository reservationRepository;
+	private final InventoryProductRepository inventoryProductRepository;
 
 	public InventoryService(
 			InventoryRepository inventoryRepository,
 			InventoryTransactionRepository transactionRepository,
-			StockReservationRepository reservationRepository) {
+			StockReservationRepository reservationRepository,
+			InventoryProductRepository inventoryProductRepository) {
 		this.inventoryRepository = inventoryRepository;
 		this.transactionRepository = transactionRepository;
 		this.reservationRepository = reservationRepository;
+		this.inventoryProductRepository = inventoryProductRepository;
 	}
 
 	@Transactional
@@ -54,6 +60,8 @@ public class InventoryService {
 		inventory.setUpdatedAt(LocalDateTime.now());
 		inventoryRepository.save(inventory);
 		recordTransaction(inventory, null, request.quantity(), InventoryTransactionType.STOCK_ADDED, "Stock added");
+		syncInventoryProduct(request.productId(), request.sku(), request.brand(), request.color(),
+				request.size(), request.price(), request.currency(), request.active());
 		return inventory;
 	}
 
@@ -78,6 +86,8 @@ public class InventoryService {
 				difference,
 				InventoryTransactionType.STOCK_ADJUSTED,
 				"Available stock set to " + request.quantity());
+		syncInventoryProduct(request.productId(), request.sku(), request.brand(), request.color(),
+				request.size(), request.price(), request.currency(), request.active());
 		return InventoryResponse.from(inventory);
 	}
 
@@ -107,6 +117,7 @@ public class InventoryService {
 		reservationRepository.save(reservation);
 		recordTransaction(inventory, request.orderId(), request.quantity(),
 				InventoryTransactionType.STOCK_RESERVED, "Stock reserved");
+		syncInventoryProduct(request.productId(), null, null, null, null, null, null, null);
 		return StockReservationResponse.from(reservation);
 		//from is a static factory method on StockReservationResponse. It likely copies the relevant values from the reservation entity into a response object, so the service can return response data rather than the entity itself.
 	}
@@ -128,6 +139,7 @@ public class InventoryService {
 			reservation.setReservationStatus(ReservationStatus.RELEASED);
 			recordTransaction(inventory, orderId, reservation.getQuantity(),
 					InventoryTransactionType.STOCK_RELEASED, "Reservation released");
+			syncInventoryProduct(reservation.getProductId(), null, null, null, null, null, null, null);
 		}
 		reservationRepository.saveAll(reservations);
 	}
@@ -148,6 +160,7 @@ public class InventoryService {
 			reservation.setReservationStatus(ReservationStatus.CONFIRMED);
 			recordTransaction(inventory, orderId, reservation.getQuantity(),
 					InventoryTransactionType.STOCK_DEDUCTED, "Reservation confirmed");
+			syncInventoryProduct(reservation.getProductId(), null, null, null, null, null, null, null);
 		}
 		reservationRepository.saveAll(reservations);
 	}
@@ -185,6 +198,45 @@ public class InventoryService {
 			throw new IllegalArgumentException("stock quantity exceeds the supported maximum");
 		}
 		return current + addition;
+	}
+
+	private void syncInventoryProduct(
+			String productId,
+			String sku,
+			String brand,
+			String color,
+			String size,
+			BigDecimal price,
+			String currency,
+			Boolean active) {
+		if (inventoryProductRepository == null) {
+			return;
+		}
+
+		InventoryProduct projection = inventoryProductRepository.findByProductId(productId)
+				.orElseGet(InventoryProduct::new);
+		projection.setProductId(productId);
+		projection.setSku(blankToDefault(sku, "SKU-" + productId));
+		projection.setBrand(blankToNull(brand, projection.getBrand()));
+		projection.setColor(blankToNull(color, projection.getColor()));
+		projection.setSize(blankToNull(size, projection.getSize()));
+		projection.setPrice(price == null ? projection.getPrice() == null ? BigDecimal.ZERO : projection.getPrice() : price);
+		projection.setCurrency(blankToDefault(currency, "USD"));
+		projection.setActive(active == null ? projection.getActive() == null ? true : projection.getActive() : active);
+		Long availableQuantity = inventoryProductRepository.sumAvailableQuantityByProductId(productId);
+		projection.setAvailableQuantity(Math.toIntExact(availableQuantity));
+		inventoryProductRepository.save(projection);
+	}
+
+	private String blankToDefault(String value, String defaultValue) {
+		return value == null || value.isBlank() ? defaultValue : value.trim();
+	}
+
+	private String blankToNull(String value, String existingValue) {
+		if (value == null) {
+			return existingValue;
+		}
+		return value.isBlank() ? null : value.trim();
 	}
 
 	private void recordTransaction(
