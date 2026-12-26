@@ -2,7 +2,7 @@ package com.ecommerce.shippingservice.entity;
 
 public enum ShipmentStatus {
 	SHIPMENT_CREATED, PICKUP_SCHEDULED, PICKED_UP, IN_TRANSIT,
-	OUT_FOR_DELIVERY, DELIVERY_FAILED, DELIVERED, RETURNED;
+	OUT_FOR_DELIVERY, DELIVERY_FAILED, DELIVERED, RETURNED, CANCELLED;
 
 	public boolean canTransitionTo(ShipmentStatus next) {
 		return switch (this) {
@@ -12,7 +12,7 @@ public enum ShipmentStatus {
 			case IN_TRANSIT -> next == OUT_FOR_DELIVERY || next == RETURNED;
 			case OUT_FOR_DELIVERY -> next == DELIVERED || next == DELIVERY_FAILED;
 			case DELIVERY_FAILED -> next == OUT_FOR_DELIVERY || next == RETURNED;
-			case DELIVERED, RETURNED -> false;
+			case DELIVERED, RETURNED, CANCELLED -> false;
 		};
 	}
 }

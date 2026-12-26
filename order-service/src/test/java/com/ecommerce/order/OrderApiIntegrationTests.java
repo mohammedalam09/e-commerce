@@ -150,18 +150,36 @@ class OrderApiIntegrationTests {
 				.andExpect(status().isBadRequest());
 	}
 
+	@Test
+	void checkoutRequiresPaymentMethodAndShippingDestination() throws Exception {
+		mockMvc.perform(post("/api/orders")
+						.header("Authorization", "Bearer " + TOKEN)
+						.header("X-User-Id", BUYER_ID)
+						.header("Idempotency-Key", IDEMPOTENCY_KEY)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"items":[{"productId":"96f30d45-9f62-4f4d-b839-332bcf137a43","quantity":1]}
+								"""))
+				.andExpect(status().isBadRequest());
+	}
+
 	private OrderResponse response(OrderStatus status) {
 		return new OrderResponse(
 				ORDER_ID,
 				status,
 				List.of(new OrderItemResponse(
 						UUID.randomUUID(), 2, "SKU-123", new BigDecimal("19.99"), "USD")),
+				"UPI",
+				new com.ecommerce.order.dto.ShippingDestination(
+						"Buyer", "1234567890", "1 Main St", "Pune", "MH", "India", "411001"),
 				Instant.parse("2025-01-01T00:00:00Z"));
 	}
 
 	private String validOrderRequest() {
 		return """
-				{"items":[{"productId":"%s","quantity":2}]}
+				{"items":[{"productId":"%s","quantity":2}],"paymentMethod":"UPI",
+				"shippingDestination":{"recipientName":"Buyer","phoneNumber":"1234567890",
+				"addressLine1":"1 Main St","city":"Pune","state":"MH","country":"India","postalCode":"411001"}}
 				""".formatted(UUID.randomUUID());
 	}
 

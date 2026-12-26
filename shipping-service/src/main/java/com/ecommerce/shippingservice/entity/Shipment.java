@@ -61,6 +61,14 @@ public class Shipment {
 		updatedAt = Instant.now();
 	}
 
+	public void cancel() {
+		if (status == ShipmentStatus.CANCELLED) return;
+		if (status != ShipmentStatus.SHIPMENT_CREATED && status != ShipmentStatus.PICKUP_SCHEDULED)
+			throw new IllegalStateException("Shipment can no longer be cancelled");
+		status = ShipmentStatus.CANCELLED;
+		updatedAt = Instant.now();
+	}
+
 	@PrePersist
 	void initializeTimestamps() { createdAt = updatedAt = Instant.now(); }
 }

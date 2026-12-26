@@ -16,6 +16,8 @@ public class Notification {
 	private UUID id;
 	@Column(name = "customer_id", nullable = false)
 	private UUID customerId;
+	@Column(name = "order_id")
+	private UUID orderId;
 	@Column(name = "event_type", nullable = false, length = 100)
 	private String eventType;
 	@Enumerated(EnumType.STRING) @Column(nullable = false, length = 20)
@@ -43,6 +45,11 @@ public class Notification {
 		this.recipient = recipient;
 		this.subject = subject;
 		this.message = message;
+	}
+	public Notification(UUID customerId, UUID orderId, String eventType, NotificationChannel channel,
+			String recipient, String subject, String message) {
+		this(customerId, eventType, channel, recipient, subject, message);
+		this.orderId = orderId;
 	}
 	@PrePersist
 	void initializeTimestamp() { createdAt = Instant.now(); }

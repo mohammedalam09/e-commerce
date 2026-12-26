@@ -47,7 +47,8 @@ public class SecurityConfig {
 		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer("user-service"), revoked));
 		return decoder;
 	}
-	@Bean SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	@Bean SecurityFilterChain securityFilterChain(HttpSecurity http,
+			@Value("${app.service-token}") String serviceToken) throws Exception {
 		JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
 		converter.setJwtGrantedAuthoritiesConverter(jwt -> {
 			String role = jwt.getClaimAsString("role");
@@ -60,8 +61,10 @@ public class SecurityConfig {
 				.authorizeHttpRequests(a -> a
 						.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info",
 								"/actuator/prometheus").permitAll()
+						.requestMatchers("/internal/**").permitAll()
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(r -> r.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
+				.addFilterBefore(new ServiceTokenFilter(serviceToken), BearerTokenAuthenticationFilter.class)
 				.addFilterAfter(new RequestUserIdentityFilter(), BearerTokenAuthenticationFilter.class).build();
 	}
 }

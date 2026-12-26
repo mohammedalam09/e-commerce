@@ -26,6 +26,37 @@ public class ShippingService {
 				request.recipientName(), request.phoneNumber(), request.addressLine1(), request.city(),
 				request.state(), request.country(), request.postalCode())));
 	}
+
+	@Transactional
+	public ShipmentResponse createForOrder(UUID customerId, CreateShipmentRequest request) {
+		Shipment existing = repository.findByOrderId(request.orderId()).orElse(null);
+		if (existing != null) {
+			if (!existing.getCustomerId().equals(customerId)
+					|| !existing.getRecipientName().equals(request.recipientName().trim())
+					|| !existing.getPhoneNumber().equals(request.phoneNumber().trim())
+					|| !existing.getAddressLine1().equals(request.addressLine1().trim())
+					|| !existing.getCity().equals(request.city().trim())
+					|| !existing.getState().equals(request.state().trim())
+					|| !existing.getCountry().equals(request.country().trim())
+					|| !existing.getPostalCode().equals(request.postalCode().trim()))
+				throw new ResponseStatusException(HttpStatus.CONFLICT, "Shipment details do not match this order");
+			return ShipmentResponse.from(existing);
+		}
+		return ShipmentResponse.from(repository.save(new Shipment(request.orderId(), customerId,
+				request.recipientName(), request.phoneNumber(), request.addressLine1(), request.city(),
+				request.state(), request.country(), request.postalCode())));
+	}
+
+	@Transactional
+	public void cancelForOrder(UUID orderId) {
+		Shipment shipment = repository.findByOrderId(orderId).orElse(null);
+		if (shipment == null || shipment.getStatus() == com.ecommerce.shippingservice.entity.ShipmentStatus.CANCELLED) return;
+		try {
+			shipment.cancel();
+		} catch (IllegalStateException failure) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, failure.getMessage(), failure);
+		}
+	}
 	@Transactional(readOnly = true)
 	public List<ShipmentResponse> getAll(UUID customerId) {
 		return repository.findAllByCustomerIdOrderByCreatedAtDesc(customerId).stream()

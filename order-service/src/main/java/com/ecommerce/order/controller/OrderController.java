@@ -55,7 +55,10 @@ public class OrderController {
 	}
 
 	@PatchMapping("/{orderId}/cancel")
-	public OrderResponse cancel(@PathVariable UUID orderId) {
-		return orderService.cancel(RequestUserContext.currentUserId(), orderId);
+	public ResponseEntity<OrderResponse> cancel(@PathVariable UUID orderId) {
+		OrderResponse response = orderService.cancel(RequestUserContext.currentUserId(), orderId);
+		return response.status() == com.ecommerce.order.entity.OrderStatus.CANCELLED
+				? ResponseEntity.ok(response)
+				: ResponseEntity.accepted().body(response);
 	}
 }

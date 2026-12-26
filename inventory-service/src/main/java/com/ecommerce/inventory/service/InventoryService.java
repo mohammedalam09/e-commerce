@@ -126,7 +126,11 @@ public class InventoryService {
 		InventoryReservation reservation = reservationRepository.findByOrderId(orderId)
 				.orElse(null);
 		if (reservation == null) {
-			return new ReservationResponse(orderId, ReservationStatus.RELEASED, List.of());
+			// Keep a tombstone so a delayed duplicate RESERVE command cannot recreate stock
+			// after compensation was already acknowledged.
+			InventoryReservation released = new InventoryReservation(orderId);
+			released.release();
+			return ReservationResponse.from(reservationRepository.save(released));
 		}
 		if (reservation.getStatus() == ReservationStatus.RELEASED) {
 			return ReservationResponse.from(reservation);
@@ -155,6 +159,37 @@ public class InventoryService {
 		quantities.forEach((productId, quantity) -> products.get(productId).fulfill(quantity));
 		reservation.fulfill();
 		return ReservationResponse.from(reservation);
+	}
+
+	@Transactional
+	public ReservationResponse restock(UUID orderId) {
+		InventoryReservation reservation = getReservation(orderId);
+		if (reservation.getStatus() == ReservationStatus.RESTOCKED) {
+			return ReservationResponse.from(reservation);
+		}
+		if (reservation.getStatus() != ReservationStatus.FULFILLED) {
+			throw new InventoryConflictException("Only fulfilled inventory can be restocked");
+		}
+		Map<UUID, Integer> quantities = reservationQuantities(reservation);
+		Map<UUID, InventoryProduct> products = lockProducts(quantities);
+		quantities.forEach((productId, quantity) -> products.get(productId).adjustAvailableQuantity(quantity));
+		reservation.restock();
+		return ReservationResponse.from(reservation);
+	}
+
+	@Transactional
+	public ReservationResponse compensate(UUID orderId) {
+		InventoryReservation reservation = reservationRepository.findByOrderId(orderId).orElse(null);
+		if (reservation == null || reservation.getStatus() == ReservationStatus.RELEASED) {
+			return release(orderId);
+		}
+		if (reservation.getStatus() == ReservationStatus.RESTOCKED) {
+			return ReservationResponse.from(reservation);
+		}
+		if (reservation.getStatus() == ReservationStatus.RESERVED) {
+			return release(orderId);
+		}
+		return restock(orderId);
 	}
 
 	private InventoryReservation getReservation(UUID orderId) {

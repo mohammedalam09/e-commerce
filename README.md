@@ -151,22 +151,56 @@ User-service includes the user's role in new JWTs; to provision an administrator
 UPDATE users SET role = 'ADMIN' WHERE email = 'admin@example.com';
 ```
 
-Order placement is an asynchronous Kafka saga. `POST /api/orders` accepts product IDs and positive
-quantities, persists a `PENDING` order, and returns HTTP `202` with its order ID; it does not accept
-prices from the caller or synchronously wait for inventory. The order-service publishes
-reservation commands and republishes pending orders for recovery. Inventory-service reserves stock
-and snapshots the authoritative SKU, unit price, and currency into its reservation in the same
-database transaction. Its result event supplies those snapshots to order-service, which persists
-them in both Cassandra order views before moving the order to `CONFIRMED`. A reservation rejection
-moves it to `FAILED`; failures writing the confirmed order trigger an idempotent Kafka release
-compensation. Saga consumers retry and route exhausted messages to their service DLTs. Checkout
-requires a UUID `Idempotency-Key` so retries return the existing order instead of creating duplicates.
-The cart version accompanies the saga result so a confirmed order cannot clear cart items added after
-checkout began. Cancelling a
-confirmed order still releases its reservation through the protected internal inventory API.
-`GET /api/orders/{orderId}` reads the authenticated customer's current order and item snapshots.
-Cart checkout returns HTTP `202` too and keeps the cart until it consumes a `CONFIRMED` order event.
-Inventory-service also has an internal fulfillment operation for the later shipping workflow.
+Checkout is an asynchronous, orchestrated Kafka saga. `POST /api/orders` (or
+`POST /api/cart/checkout`) requires product IDs and positive quantities, a `paymentMethod`
+(`CREDIT_CARD`, `DEBIT_CARD`, `UPI`, `NET_BANKING`, or `WALLET`), and a complete
+`shippingDestination` (`recipientName`, `phoneNumber`, `addressLine1`, `city`, `state`, `country`,
+and `postalCode`). Prices are never accepted from the caller. Example checkout fields:
+
+```json
+{
+  "items": [{"productId": "00000000-0000-0000-0000-000000000001", "quantity": 2}],
+  "paymentMethod": "UPI",
+  "shippingDestination": {
+    "recipientName": "Buyer", "phoneNumber": "1234567890",
+    "addressLine1": "1 Main Street", "city": "Pune", "state": "MH",
+    "country": "India", "postalCode": "411001"
+  }
+}
+```
+
+Checkout requires a UUID `Idempotency-Key`; the order service stores the request and its current
+saga stage in both Cassandra order views, then returns HTTP `202` with the order ID. Inventory
+reserves stock first and snapshots authoritative SKU, unit price, and currency. The order
+orchestrator persists the snapshot, asks Payment Service to authorize and capture, asks Inventory
+Service to fulfill, and asks Shipping Service to persist a shipment from the supplied destination.
+Only after these steps succeed does the order become `CONFIRMED`. A simulated payment decline or
+terminal participant rejection starts compensation: shipment cancellation, payment void/refund,
+and inventory release/restock as appropriate. Participant operations are idempotent by order ID;
+persisted saga stages and scheduled recovery retry ambiguous/transient outcomes without replaying
+the checkout from scratch. Saga consumers retry and route exhausted Kafka messages to their service
+DLTs.
+
+Payment Service's authorization/capture/void/refund states are a local simulation persisted in its
+own database; no card/bank credentials are accepted and no payment provider is called. To exercise
+the decline compensation path locally, set the optional `PAYMENT_SIMULATED_DECLINE_METHOD` to one
+of the payment method names (for example `UPI`) before starting the service; leave it unset for the
+default approval simulation. Shipping persists the destination and a shipment record only; no
+carrier or delivery integration is configured. After confirmation, Notification Service persists an
+idempotent `ORDER_CONFIRMED` notification in `PENDING`; delivery is intentionally disabled. Order
+recovery independently retries notification enqueueing, and notification records remain pending
+until a delivery worker is configured. Notification failures never cancel or refund a confirmed
+order.
+
+The cart version accompanies the order event so a confirmed order cannot clear cart items added
+after checkout began. Cancelling a confirmed order runs a persisted compensation flow: cancel an
+eligible shipment, void/refund payment, and release/restock inventory. `GET /api/orders/{orderId}`
+reads the authenticated customer's current order, checkout details, and item snapshots. Cart
+checkout returns HTTP `202` too and keeps the cart until it consumes a `CONFIRMED` order event.
+Inventory-service's internal reserve, release, fulfill, and restock operations are protected by the
+shared service token and are not public APIs. If cancellation participants are temporarily
+unavailable, `PATCH /api/orders/{orderId}/cancel` returns HTTP `202` while its persisted
+cancellation steps are retried; the order remains `CONFIRMED` until compensation finishes.
 Inventory PostgreSQL runs with logical WAL replication. Debezium captures the
 `public.inventory_products` table, publishes its initial snapshot and subsequent changes to Kafka,
 and Product Service projects those events into its MongoDB read model. Product Service includes

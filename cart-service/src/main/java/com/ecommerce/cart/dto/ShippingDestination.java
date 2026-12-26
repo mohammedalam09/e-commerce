@@ -1,0 +1,13 @@
+package com.ecommerce.cart.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+public record ShippingDestination(
+		@NotBlank @Size(max = 120) String recipientName,
+		@NotBlank @Size(max = 32) String phoneNumber,
+		@NotBlank @Size(max = 255) String addressLine1,
+		@NotBlank @Size(max = 120) String city,
+		@NotBlank @Size(max = 120) String state,
+		@NotBlank @Size(max = 120) String country,
+		@NotBlank @Size(max = 24) String postalCode) {}

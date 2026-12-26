@@ -83,6 +83,10 @@ public class InventoryReservation implements Persistable<UUID> {
 		status = ReservationStatus.FULFILLED;
 	}
 
+	public void restock() {
+		status = ReservationStatus.RESTOCKED;
+	}
+
 	@PrePersist
 	void onCreate() {
 		createdAt = Instant.now();

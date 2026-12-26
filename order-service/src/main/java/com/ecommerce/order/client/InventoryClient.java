@@ -14,4 +14,10 @@ public interface InventoryClient {
 	void release(
 			@RequestHeader("X-Service-Token") String serviceToken,
 			@PathVariable UUID orderId);
+
+	@PostMapping("/internal/inventory/reservations/{orderId}/fulfill")
+	void fulfill(@RequestHeader("X-Service-Token") String serviceToken, @PathVariable UUID orderId);
+
+	@PostMapping("/internal/inventory/reservations/{orderId}/compensate")
+	void compensate(@RequestHeader("X-Service-Token") String serviceToken, @PathVariable UUID orderId);
 }

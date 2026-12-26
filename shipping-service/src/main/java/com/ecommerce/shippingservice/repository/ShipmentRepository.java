@@ -10,4 +10,5 @@ public interface ShipmentRepository extends JpaRepository<Shipment, UUID> {
 	List<Shipment> findAllByCustomerIdOrderByCreatedAtDesc(UUID customerId);
 	Optional<Shipment> findByIdAndCustomerId(UUID id, UUID customerId);
 	boolean existsByOrderId(UUID orderId);
+	Optional<Shipment> findByOrderId(UUID orderId);
 }

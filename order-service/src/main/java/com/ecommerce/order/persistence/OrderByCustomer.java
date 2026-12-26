@@ -9,6 +9,8 @@ import org.springframework.data.cassandra.core.mapping.Table;
 
 import com.ecommerce.order.entity.Order;
 import com.ecommerce.order.entity.OrderStatus;
+import com.ecommerce.order.entity.OrderSagaStage;
+import com.ecommerce.order.dto.ShippingDestination;
 
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -31,6 +33,25 @@ public class OrderByCustomer {
 	@Column("items")
 	private List<OrderItemSnapshot> items;
 
+	@Column("payment_method")
+	private String paymentMethod;
+	@Column("recipient_name")
+	private String recipientName;
+	@Column("phone_number")
+	private String phoneNumber;
+	@Column("address_line1")
+	private String addressLine1;
+	@Column("shipping_city")
+	private String shippingCity;
+	@Column("shipping_state")
+	private String shippingState;
+	@Column("shipping_country")
+	private String shippingCountry;
+	@Column("postal_code")
+	private String postalCode;
+	@Column("saga_stage")
+	private OrderSagaStage sagaStage;
+
 	@Column("cart_updated_at")
 	private Instant cartUpdatedAt;
 
@@ -39,6 +60,17 @@ public class OrderByCustomer {
 		customerEmail = order.customerEmail();
 		status = order.status();
 		items = order.items().stream().map(OrderItemSnapshot::from).toList();
+		paymentMethod = order.paymentMethod();
+		if (order.shippingDestination() != null) {
+			recipientName = order.shippingDestination().recipientName();
+			phoneNumber = order.shippingDestination().phoneNumber();
+			addressLine1 = order.shippingDestination().addressLine1();
+			shippingCity = order.shippingDestination().city();
+			shippingState = order.shippingDestination().state();
+			shippingCountry = order.shippingDestination().country();
+			postalCode = order.shippingDestination().postalCode();
+		}
+		sagaStage = order.sagaStage();
 		cartUpdatedAt = order.cartUpdatedAt();
 	}
 
@@ -49,6 +81,10 @@ public class OrderByCustomer {
 				customerEmail,
 				status,
 				items.stream().map(OrderItemSnapshot::toDomain).toList(),
+				paymentMethod,
+				recipientName == null ? null : new ShippingDestination(recipientName, phoneNumber, addressLine1,
+						shippingCity, shippingState, shippingCountry, postalCode),
+				sagaStage,
 				cartUpdatedAt,
 				key.getCreatedAt());
 	}

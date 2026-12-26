@@ -19,6 +19,19 @@ public class NotificationService {
 	private final NotificationRepository repository;
 
 	@Transactional
+	public NotificationResponse enqueueOrder(UUID customerId, String email, UUID orderId) {
+		Notification existing = repository.findByOrderId(orderId).orElse(null);
+		if (existing != null) {
+			if (!existing.getCustomerId().equals(customerId))
+				throw new ResponseStatusException(HttpStatus.CONFLICT, "Order notification belongs to another customer");
+			return NotificationResponse.from(existing);
+		}
+		return NotificationResponse.from(repository.save(new Notification(customerId, orderId,
+				"ORDER_CONFIRMED", NotificationChannel.EMAIL, email,
+				"Order confirmed", "Your order " + orderId + " has been confirmed.")));
+	}
+
+	@Transactional
 	public NotificationResponse enqueue(UUID customerId, String email, CreateNotificationRequest request) {
 		if (request.channel() != NotificationChannel.EMAIL && request.channel() != NotificationChannel.IN_APP)
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SMS and push delivery are not configured");

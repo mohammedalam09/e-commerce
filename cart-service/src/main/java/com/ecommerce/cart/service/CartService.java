@@ -68,7 +68,9 @@ public class CartService {
 		OrderRequest orderRequest = new OrderRequest(
 				checkoutRequest.items().stream()
 						.map(item -> new OrderItemRequest(item.productId(), item.quantity()))
-						.toList());
+						.toList(),
+				checkoutRequest.paymentMethod(),
+				checkoutRequest.shippingDestination());
 		
 		// Call order-service to place the order
 		// Order placement is asynchronous. Cart contents remain until the order-service

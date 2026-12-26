@@ -26,6 +26,9 @@ app:
     server-url: ${OPENAPI_SERVER_URL:http://localhost:8080}
   jwt:
     secret: ${JWT_SECRET}
+  service-token: ${INVENTORY_SERVICE_TOKEN}
+  payment:
+    simulated-decline-method: ${PAYMENT_SIMULATED_DECLINE_METHOD:}
 
 management:
   server:

@@ -51,14 +51,17 @@ public class SecurityConfig {
 	}
 
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	SecurityFilterChain securityFilterChain(HttpSecurity http,
+			@Value("${app.service-token}") String serviceToken) throws Exception {
 		return http.csrf(AbstractHttpConfigurer::disable)
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info",
 								"/actuator/prometheus").permitAll()
+						.requestMatchers("/internal/**").permitAll()
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(resource -> resource.jwt(Customizer.withDefaults()))
+				.addFilterBefore(new ServiceTokenFilter(serviceToken), BearerTokenAuthenticationFilter.class)
 				.addFilterAfter(new RequestUserIdentityFilter(), BearerTokenAuthenticationFilter.class)
 				.build();
 	}

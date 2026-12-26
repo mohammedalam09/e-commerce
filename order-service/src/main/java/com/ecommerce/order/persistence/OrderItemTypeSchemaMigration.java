@@ -34,8 +34,18 @@ public class OrderItemTypeSchemaMigration implements ApplicationRunner {
 		addFieldIfMissing(keyspaceId, userType, "sku", "text");
 		addFieldIfMissing(keyspaceId, userType, "unit_price", "decimal");
 		addFieldIfMissing(keyspaceId, userType, "currency", "text");
-		addColumnIfMissing(keyspaceId, "orders_by_id");
-		addColumnIfMissing(keyspaceId, "orders_by_customer");
+		for (String table : new String[] {"orders_by_id", "orders_by_customer"}) {
+			addColumnIfMissing(keyspaceId, table, "cart_updated_at", "timestamp");
+			addColumnIfMissing(keyspaceId, table, "payment_method", "text");
+			addColumnIfMissing(keyspaceId, table, "recipient_name", "text");
+			addColumnIfMissing(keyspaceId, table, "phone_number", "text");
+			addColumnIfMissing(keyspaceId, table, "address_line1", "text");
+			addColumnIfMissing(keyspaceId, table, "shipping_city", "text");
+			addColumnIfMissing(keyspaceId, table, "shipping_state", "text");
+			addColumnIfMissing(keyspaceId, table, "shipping_country", "text");
+			addColumnIfMissing(keyspaceId, table, "postal_code", "text");
+			addColumnIfMissing(keyspaceId, table, "saga_stage", "text");
+		}
 	}
 
 	private void addFieldIfMissing(
@@ -50,18 +60,11 @@ public class OrderItemTypeSchemaMigration implements ApplicationRunner {
 		}
 	}
 
-	private void addColumnIfMissing(CqlIdentifier keyspaceId, String tableName) {
+	private void addColumnIfMissing(CqlIdentifier keyspaceId, String tableName, String columnName, String cqlType) {
 		CqlIdentifier tableId = CqlIdentifier.fromCql(tableName);
-		CqlIdentifier columnId = CqlIdentifier.fromCql("cart_updated_at");
-		var table = session.getMetadata()
-				.getKeyspace(keyspaceId)
-				.flatMap(keyspace -> keyspace.getTable(tableId))
-				.orElseThrow(() -> new IllegalStateException(
-						"Missing Cassandra table: " + tableName));
-		if (table.getColumn(columnId).isEmpty()) {
-			session.execute("ALTER TABLE " + keyspaceId.asCql(true)
-					+ "." + tableId.asCql(true)
-					+ " ADD " + columnId.asCql(true) + " timestamp");
-		}
+		CqlIdentifier columnId = CqlIdentifier.fromCql(columnName);
+		session.execute("ALTER TABLE " + keyspaceId.asCql(true)
+				+ "." + tableId.asCql(true)
+				+ " ADD IF NOT EXISTS " + columnId.asCql(true) + " " + cqlType);
 	}
 }

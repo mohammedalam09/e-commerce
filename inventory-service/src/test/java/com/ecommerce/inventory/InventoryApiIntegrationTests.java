@@ -118,6 +118,33 @@ class InventoryApiIntegrationTests {
 						.header("X-Service-Token", SERVICE_TOKEN))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("RELEASED"));
+
+		String fulfilledOrderId = java.util.UUID.randomUUID().toString();
+		mockMvc.perform(post("/internal/inventory/reservations")
+						.header("X-Service-Token", SERVICE_TOKEN)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"orderId":"%s","items":[{"productId":"%s","quantity":2}]}
+								""".formatted(fulfilledOrderId, id)))
+				.andExpect(status().isOk());
+		mockMvc.perform(post("/internal/inventory/reservations/{orderId}/fulfill", fulfilledOrderId)
+						.header("X-Service-Token", SERVICE_TOKEN))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("FULFILLED"));
+		mockMvc.perform(post("/internal/inventory/reservations/{orderId}/compensate", fulfilledOrderId)
+						.header("X-Service-Token", SERVICE_TOKEN))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("RESTOCKED"));
+		mockMvc.perform(post("/internal/inventory/reservations/{orderId}/compensate", fulfilledOrderId)
+						.header("X-Service-Token", SERVICE_TOKEN))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("RESTOCKED"));
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+						"/api/inventory/products/{productId}", id)
+						.header("Authorization", "Bearer " + ADMIN_TOKEN)
+						.header("X-User-Id", ADMIN_ID))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.availableQuantity").value(5));
 	}
 
 	@Test

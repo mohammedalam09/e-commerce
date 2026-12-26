@@ -8,5 +8,7 @@ public record OrderResponse(
 		UUID id,
 		String status,
 		List<OrderItemResponse> items,
+		String paymentMethod,
+		ShippingDestination shippingDestination,
 		Instant createdAt) {
 }

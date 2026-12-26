@@ -38,4 +38,14 @@ public class InventoryOrderController {
 	public ReservationResponse fulfill(@PathVariable UUID orderId) {
 		return inventoryService.fulfill(orderId);
 	}
+
+	@PostMapping("/{orderId}/restock")
+	public ReservationResponse restock(@PathVariable UUID orderId) {
+		return inventoryService.restock(orderId);
+	}
+
+	@PostMapping("/{orderId}/compensate")
+	public ReservationResponse compensate(@PathVariable UUID orderId) {
+		return inventoryService.compensate(orderId);
+	}
 }
