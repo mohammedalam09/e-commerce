@@ -1,6 +1,7 @@
 package com.ecommerce.notification.entity;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -17,6 +18,9 @@ public class Notification {
 
     @Indexed
     private Long customerId;
+
+    @Indexed
+    private UUID customerReference;
 
     private String eventType;
 

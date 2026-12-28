@@ -23,6 +23,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
 
 import com.ecommerce.order.client.InventoryClient;
+import com.ecommerce.order.client.CustomerClient;
+import com.ecommerce.order.client.ProductClient;
+import com.ecommerce.order.dto.CustomerAddress;
+import com.ecommerce.order.dto.ProductDetails;
 import com.ecommerce.order.dto.OrderSagaResult;
 import com.ecommerce.order.dto.OrderItemRequest;
 import com.ecommerce.order.dto.PlaceOrderRequest;
@@ -49,6 +53,12 @@ class OrderServiceTests {
 	private InventoryClient inventoryClient;
 
 	@Mock
+	private CustomerClient customerClient;
+
+	@Mock
+	private ProductClient productClient;
+
+	@Mock
 	private KafkaTemplate<Object, Object> kafkaTemplate;
 
 	private OrderService orderService;
@@ -60,11 +70,17 @@ class OrderServiceTests {
 				ordersByCustomer,
 				ordersById,
 				inventoryClient,
+				customerClient,
+				productClient,
 				kafkaTemplate,
 				objectMapper,
 				"internal-service-token",
 				"orders.commands",
-				"orders.events");
+				"orders.events",
+				"payments.commands",
+				"shipping.commands",
+				"notifications.events",
+				"CREDIT_CARD");
 	}
 
 	@Test
@@ -73,16 +89,19 @@ class OrderServiceTests {
 		UUID productId = UUID.randomUUID();
 		PlaceOrderRequest request = new PlaceOrderRequest(
 				List.of(new OrderItemRequest(productId, 2)));
+		when(productClient.getById(productId))
+				.thenReturn(new ProductDetails(productId, "SKU-123", new BigDecimal("19.99"), "USD"));
+		when(customerClient.getDefaultAddress()).thenReturn(defaultAddress());
 
 		var response = orderService.place(customerId, "buyer@example.com", null, null, request);
 
 		assertEquals(OrderStatus.PENDING, response.status());
 		assertEquals(2, response.items().get(0).quantity());
-		assertEquals(null, response.items().get(0).unitPrice());
+		assertEquals(new BigDecimal("19.99"), response.items().get(0).unitPrice());
 		ArgumentCaptor<OrderById> orderCaptor = forClass(OrderById.class);
 		verify(ordersById).save(orderCaptor.capture());
 		assertEquals(OrderStatus.PENDING, orderCaptor.getValue().getStatus());
-		assertEquals(null, orderCaptor.getValue().getItems().get(0).getSku());
+		assertEquals("SKU-123", orderCaptor.getValue().getItems().get(0).getSku());
 		verify(ordersByCustomer).save(any(OrderByCustomer.class));
 		verifyNoInteractions(kafkaTemplate);
 	}
@@ -97,6 +116,7 @@ class OrderServiceTests {
 				customerId,
 				"buyer@example.com",
 				List.of(new OrderItem(productId, 2, null, null, null)),
+				defaultAddress().toDeliveryAddress(),
 				null);
 		when(ordersById.findById(orderId)).thenReturn(Optional.of(new OrderById(pending)));
 		when(kafkaTemplate.send(anyString(), anyString(), anyString()))
@@ -114,11 +134,11 @@ class OrderServiceTests {
 		ArgumentCaptor<OrderByCustomer> customerView = forClass(OrderByCustomer.class);
 		verify(ordersById).save(idView.capture());
 		verify(ordersByCustomer).save(customerView.capture());
-		assertEquals(OrderStatus.CONFIRMED, idView.getValue().getStatus());
+		assertEquals(OrderStatus.PAYMENT_PENDING, idView.getValue().getStatus());
 		assertEquals("SKU-123", idView.getValue().getItems().get(0).getSku());
 		assertEquals(new BigDecimal("19.99"), idView.getValue().getItems().get(0).getUnitPrice());
 		assertEquals("USD", customerView.getValue().getItems().get(0).getCurrency());
-		verify(kafkaTemplate).send(anyString(), anyString(), anyString());
+		verify(kafkaTemplate, org.mockito.Mockito.times(2)).send(anyString(), anyString(), anyString());
 	}
 
 	@Test
@@ -129,5 +149,19 @@ class OrderServiceTests {
 		assertEquals(List.of(), orderService.getAll(customerId));
 
 		verify(ordersByCustomer).findLatest50ByCustomerId(customerId);
+	}
+
+	private CustomerAddress defaultAddress() {
+		return new CustomerAddress(
+				UUID.randomUUID(),
+				"Buyer",
+				"+15555550123",
+				"1 Main Street",
+				null,
+				"Town",
+				"State",
+				"12345",
+				"US",
+				true);
 	}
 }

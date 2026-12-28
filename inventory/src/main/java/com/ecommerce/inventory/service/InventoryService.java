@@ -4,12 +4,14 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ecommerce.inventory.dto.InventoryRequest;
 import com.ecommerce.inventory.dto.InventoryResponse;
+import com.ecommerce.inventory.dto.OrderSagaCommand;
 import com.ecommerce.inventory.dto.StockResponse;
 import com.ecommerce.inventory.dto.StockReservationRequest;
 import com.ecommerce.inventory.dto.StockReservationResponse;
@@ -70,6 +72,110 @@ public class InventoryService {
 		Long totalAvailableQuantity =
 				inventoryRepository.sumAvailableQuantityByProductId(productId);
 		return new StockResponse(productId, totalAvailableQuantity);
+	}
+
+	@Transactional
+	public void reserveOrder(UUID orderId, List<OrderSagaCommand.Item> items) {
+		List<StockReservation> existing = reservationRepository.findAllForUpdateByOrderReference(orderId);
+		if (!existing.isEmpty()) {
+			if (existing.stream().allMatch(reservation ->
+					reservation.getReservationStatus() == ReservationStatus.RESERVED
+							|| reservation.getReservationStatus() == ReservationStatus.CONFIRMED)) {
+				return;
+			}
+			throw new InvalidReservationStateException(orderId);
+		}
+
+		for (OrderSagaCommand.Item item : items) {
+			String productId = item.productId().toString();
+			InventoryProduct product = inventoryProductRepository.findByProductId(productId)
+					.filter(existingProduct -> Boolean.TRUE.equals(existingProduct.getActive()))
+					.orElseThrow(() -> new InventoryNotFoundException(productId));
+			List<Inventory> stocks = inventoryRepository.findAvailableForUpdate(productId);
+			long available = stocks.stream().mapToLong(Inventory::getAvailableQuantity).sum();
+			if (available < item.quantity()) {
+				throw new InsufficientStockException(productId);
+			}
+
+			int remaining = item.quantity();
+			for (Inventory inventory : stocks) {
+				int reservedQuantity = Math.min(remaining, inventory.getAvailableQuantity());
+				if (reservedQuantity == 0) {
+					continue;
+				}
+
+				inventory.setAvailableQuantity(inventory.getAvailableQuantity() - reservedQuantity);
+				inventory.setReservedQuantity(addQuantity(inventory.getReservedQuantity(), reservedQuantity));
+				inventory.setUpdatedAt(LocalDateTime.now());
+				inventoryRepository.save(inventory);
+
+				StockReservation reservation = new StockReservation();
+				reservation.setOrderReference(orderId);
+				reservation.setProductId(productId);
+				reservation.setSellerId(inventory.getSellerId());
+				reservation.setWarehouseId(inventory.getWarehouseId());
+				reservation.setQuantity(reservedQuantity);
+				reservation.setReservationStatus(ReservationStatus.RESERVED);
+				reservation.setCreatedAt(LocalDateTime.now());
+				reservationRepository.save(reservation);
+				recordOrderTransaction(inventory, orderId, reservedQuantity,
+						InventoryTransactionType.STOCK_RESERVED, "Stock reserved");
+				remaining -= reservedQuantity;
+				if (remaining == 0) {
+					break;
+				}
+			}
+			syncInventoryProduct(productId, null, null, null, null, null, null, null);
+		}
+	}
+
+	@Transactional
+	public void releaseOrderReservations(UUID orderId) {
+		List<StockReservation> reservations = getReservationsForUpdate(orderId);
+		if (reservations.stream().allMatch(r -> r.getReservationStatus() == ReservationStatus.RELEASED)) {
+			return;
+		}
+		if (reservations.stream().anyMatch(r -> r.getReservationStatus() != ReservationStatus.RESERVED)) {
+			throw new InvalidReservationStateException(orderId);
+		}
+
+		for (StockReservation reservation : reservations) {
+			Inventory inventory = getInventoryForUpdate(
+					reservation.getProductId(), reservation.getSellerId(), reservation.getWarehouseId());
+			inventory.setAvailableQuantity(addQuantity(inventory.getAvailableQuantity(), reservation.getQuantity()));
+			inventory.setReservedQuantity(inventory.getReservedQuantity() - reservation.getQuantity());
+			inventory.setUpdatedAt(LocalDateTime.now());
+			inventoryRepository.save(inventory);
+			reservation.setReservationStatus(ReservationStatus.RELEASED);
+			recordOrderTransaction(inventory, orderId, reservation.getQuantity(),
+					InventoryTransactionType.STOCK_RELEASED, "Reservation released");
+			syncInventoryProduct(reservation.getProductId(), null, null, null, null, null, null, null);
+		}
+		reservationRepository.saveAll(reservations);
+	}
+
+	@Transactional
+	public void confirmOrderReservations(UUID orderId) {
+		List<StockReservation> reservations = getReservationsForUpdate(orderId);
+		if (reservations.stream().allMatch(r -> r.getReservationStatus() == ReservationStatus.CONFIRMED)) {
+			return;
+		}
+		if (reservations.stream().anyMatch(r -> r.getReservationStatus() != ReservationStatus.RESERVED)) {
+			throw new InvalidReservationStateException(orderId);
+		}
+
+		for (StockReservation reservation : reservations) {
+			Inventory inventory = getInventoryForUpdate(
+					reservation.getProductId(), reservation.getSellerId(), reservation.getWarehouseId());
+			inventory.setReservedQuantity(inventory.getReservedQuantity() - reservation.getQuantity());
+			inventory.setUpdatedAt(LocalDateTime.now());
+			inventoryRepository.save(inventory);
+			reservation.setReservationStatus(ReservationStatus.CONFIRMED);
+			recordOrderTransaction(inventory, orderId, reservation.getQuantity(),
+					InventoryTransactionType.STOCK_DEDUCTED, "Reservation confirmed");
+			syncInventoryProduct(reservation.getProductId(), null, null, null, null, null, null, null);
+		}
+		reservationRepository.saveAll(reservations);
 	}
 
 	@Transactional
@@ -193,6 +299,19 @@ public class InventoryService {
 		return reservations;
 	}
 
+	private List<StockReservation> getReservationsForUpdate(UUID orderId) {
+		List<StockReservation> reservations = reservationRepository.findAllForUpdateByOrderReference(orderId)
+				.stream()
+				.sorted(Comparator.comparing(StockReservation::getProductId)
+						.thenComparing(StockReservation::getSellerId)
+						.thenComparing(StockReservation::getWarehouseId))
+				.toList();
+		if (reservations.isEmpty()) {
+			throw new ReservationNotFoundException(orderId);
+		}
+		return reservations;
+	}
+
 	private int addQuantity(int current, int addition) {
 		if (addition > Integer.MAX_VALUE - current) {
 			throw new IllegalArgumentException("stock quantity exceeds the supported maximum");
@@ -250,6 +369,24 @@ public class InventoryService {
 		transaction.setSellerId(inventory.getSellerId());
 		transaction.setWarehouseId(inventory.getWarehouseId());
 		transaction.setOrderId(orderId);
+		transaction.setQuantity(quantity);
+		transaction.setTransactionType(type);
+		transaction.setRemarks(remarks);
+		transaction.setCreatedAt(LocalDateTime.now());
+		transactionRepository.save(transaction);
+	}
+
+	private void recordOrderTransaction(
+			Inventory inventory,
+			UUID orderId,
+			int quantity,
+			InventoryTransactionType type,
+			String remarks) {
+		InventoryTransaction transaction = new InventoryTransaction();
+		transaction.setProductId(inventory.getProductId());
+		transaction.setSellerId(inventory.getSellerId());
+		transaction.setWarehouseId(inventory.getWarehouseId());
+		transaction.setOrderReference(orderId);
 		transaction.setQuantity(quantity);
 		transaction.setTransactionType(type);
 		transaction.setRemarks(remarks);

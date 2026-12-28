@@ -3,10 +3,12 @@ package com.ecommerce.shipping.entity;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import org.springframework.data.annotation.Id;
+import com.ecommerce.shipping.dto.ShipmentLine;
 import lombok.Data;
 @Document(collection = "shipments")
 @Data
@@ -18,9 +20,19 @@ public class Shipment {
 
     private Long orderId;
 
+    private UUID orderReference;
+
+    private UUID customerReference;
+
+    private String customerEmail;
+
+    private String customerPhone;
+
     private Long sellerId;
 
     private List<Long> orderItemIds;
+
+    private List<ShipmentLine> items;
 
     private String courierId;
 

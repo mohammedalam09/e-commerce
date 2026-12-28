@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import java.util.UUID;
 
 import com.ecommerce.payment.dto.InitiatePaymentRequest;
 import com.ecommerce.payment.dto.PaymentResponse;
@@ -22,7 +23,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
-@RequestMapping("/payments")
+@RequestMapping("/api/payments")
 public class PaymentController {
 
     private final PaymentService paymentService;
@@ -45,6 +46,11 @@ public class PaymentController {
     public ResponseEntity<PaymentResponse> initiatePayment(
             @Valid @RequestBody InitiatePaymentRequest request) {
         return ResponseEntity.ok(paymentService.initiatePayment(request));
+    }
+
+    @GetMapping("/order/{orderReference}")
+    public PaymentResponse getPaymentByOrder(@PathVariable UUID orderReference) {
+        return paymentService.getPaymentByOrderReference(orderReference);
     }
 
     @GetMapping("/{paymentId}")

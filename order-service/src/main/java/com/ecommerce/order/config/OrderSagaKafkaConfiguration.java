@@ -19,11 +19,19 @@ public class OrderSagaKafkaConfiguration {
 			@Value("${app.saga.commands-topic}") String commandsTopic,
 			@Value("${app.saga.results-topic}") String resultsTopic,
 			@Value("${app.saga.events-topic}") String eventsTopic,
+			@Value("${app.payment.commands-topic}") String paymentCommandsTopic,
+			@Value("${app.payment.events-topic}") String paymentEventsTopic,
+			@Value("${app.shipping.commands-topic}") String shippingCommandsTopic,
+			@Value("${app.notification.events-topic}") String notificationEventsTopic,
 			@Value("${app.saga.dead-letter-topic}") String deadLetterTopic) {
 		return new NewTopics(
 				TopicBuilder.name(commandsTopic).partitions(1).replicas(1).build(),
 				TopicBuilder.name(resultsTopic).partitions(1).replicas(1).build(),
 				TopicBuilder.name(eventsTopic).partitions(1).replicas(1).build(),
+				TopicBuilder.name(paymentCommandsTopic).partitions(1).replicas(1).build(),
+				TopicBuilder.name(paymentEventsTopic).partitions(1).replicas(1).build(),
+				TopicBuilder.name(shippingCommandsTopic).partitions(1).replicas(1).build(),
+				TopicBuilder.name(notificationEventsTopic).partitions(1).replicas(1).build(),
 				TopicBuilder.name(deadLetterTopic).partitions(1).replicas(1).build());
 	}
 

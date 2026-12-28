@@ -3,16 +3,20 @@ package com.ecommerce.payment.service;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ecommerce.payment.dto.InitiatePaymentRequest;
+import com.ecommerce.payment.dto.PaymentCommand;
 import com.ecommerce.payment.dto.PaymentEvent;
+import com.ecommerce.payment.dto.NotificationEvent;
 import com.ecommerce.payment.dto.PaymentResponse;
 import com.ecommerce.payment.dto.PaymentWebhookRequest;
 import com.ecommerce.payment.dto.RefundRequest;
 import com.ecommerce.payment.entity.Payment;
+import com.ecommerce.payment.entity.PaymentMethod;
 import com.ecommerce.payment.entity.PaymentStatus;
 import com.ecommerce.payment.entity.PaymentTransaction;
 import com.ecommerce.payment.entity.Refund;
@@ -61,6 +65,7 @@ public class PaymentService {
         Payment payment = new Payment();
         payment.setOrderId(request.orderId());
         payment.setCustomerId(request.customerId());
+        payment.setCurrency("USD");
         payment.setAmount(request.amount());
         payment.setPaymentMethod(request.paymentMethod());
         payment.setPaymentStatus(PaymentStatus.PENDING);
@@ -88,10 +93,82 @@ public class PaymentService {
         return getPaymentResponse(payment);
     }
 
+    @Transactional
+    public PaymentResponse initiatePayment(PaymentCommand request) {
+        if (request.orderId() == null || request.customerId() == null || request.amount() == null
+                || request.amount().signum() <= 0 || request.idempotencyKey() == null
+                || request.idempotencyKey().isBlank()) {
+            throw new IllegalArgumentException("Payment command is missing a required field");
+        }
+        PaymentMethod paymentMethod;
+        try {
+            paymentMethod = PaymentMethod.valueOf(request.paymentMethod());
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("Unsupported payment method", exception);
+        }
+
+        var existingPayment = paymentRepository.findByIdempotencyKey(request.idempotencyKey());
+        if (existingPayment.isPresent()) {
+            Payment payment = existingPayment.get();
+            if (!request.orderId().equals(payment.getOrderReference())
+                    || !request.customerId().equals(payment.getCustomerReference())
+                    || payment.getAmount().compareTo(request.amount()) != 0
+                    || payment.getPaymentMethod() != paymentMethod) {
+                throw new PaymentConflictException("Idempotency key was already used for a different payment");
+            }
+            return getPaymentResponse(payment);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        Payment payment = new Payment();
+        payment.setOrderReference(request.orderId());
+        payment.setCustomerReference(request.customerId());
+        payment.setCustomerEmail(request.customerEmail());
+        payment.setCustomerPhone(request.customerPhone());
+        payment.setCurrency(request.currency());
+        payment.setAmount(request.amount());
+        payment.setPaymentMethod(paymentMethod);
+        payment.setPaymentStatus(PaymentStatus.PENDING);
+        payment.setIdempotencyKey(request.idempotencyKey());
+        payment.setCreatedAt(now);
+        payment.setUpdatedAt(now);
+        payment = paymentRepository.save(payment);
+
+        PaymentTransaction transaction = new PaymentTransaction();
+        transaction.setPaymentId(payment.getPaymentId());
+        transaction.setTransactionAmount(payment.getAmount());
+        transaction.setTransactionStatus(PaymentStatus.PENDING);
+        transaction.setResponseMessage("Payment initiated; awaiting gateway confirmation");
+        transaction.setTransactionDate(now);
+        transactionRepository.save(transaction);
+
+        paymentProducer.publish(new PaymentEvent(
+                "PAYMENT_INITIATED",
+                payment.getPaymentId(),
+                null,
+                null,
+                payment.getAmount(),
+                payment.getPaymentStatus().name(),
+                now,
+                payment.getOrderReference(),
+                payment.getCustomerReference(),
+                payment.getCustomerEmail(),
+                payment.getCustomerPhone(),
+                payment.getCurrency()));
+        return getPaymentResponse(payment);
+    }
+
     @Transactional(readOnly = true)
     public PaymentResponse getPayment(Long paymentId) {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new PaymentNotFoundException(paymentId));
+        return getPaymentResponse(payment);
+    }
+
+    @Transactional(readOnly = true)
+    public PaymentResponse getPaymentByOrderReference(UUID orderReference) {
+        Payment payment = paymentRepository.findFirstByOrderReference(orderReference)
+                .orElseThrow(() -> new PaymentNotFoundException(orderReference));
         return getPaymentResponse(payment);
     }
 
@@ -188,6 +265,36 @@ public class PaymentService {
         transaction.setResponseMessage(callback.message());
         transaction.setTransactionDate(now);
         transactionRepository.save(transaction);
+
+        if (payment.getOrderReference() != null && payment.getCustomerReference() != null) {
+            String status = callback.status().name();
+            String paymentEventType = callback.status() == PaymentStatus.SUCCESS
+                    ? "PAYMENT_SUCCEEDED"
+                    : "PAYMENT_FAILED";
+            paymentProducer.publish(new PaymentEvent(
+                    paymentEventType,
+                    payment.getPaymentId(),
+                    payment.getOrderId(),
+                    null,
+                    payment.getAmount(),
+                    status,
+                    now,
+                    payment.getOrderReference(),
+                    payment.getCustomerReference(),
+                    payment.getCustomerEmail(),
+                    payment.getCustomerPhone(),
+                    payment.getCurrency()));
+            paymentProducer.publishNotification(new NotificationEvent(
+                    payment.getPaymentId() + ":" + status,
+                    paymentEventType,
+                    payment.getOrderReference(),
+                    payment.getCustomerReference(),
+                    payment.getCustomerEmail(),
+                    payment.getCustomerPhone(),
+                    eventType.replace('_', ' '),
+                    "Payment for order " + payment.getOrderReference() + " " + status.toLowerCase() + ".",
+                    now.toInstant(java.time.ZoneOffset.UTC)));
+        }
     }
 
     private void processRefundCallback(PaymentWebhookRequest callback) {

@@ -13,6 +13,7 @@ public record Order(
 		String customerEmail,
 		OrderStatus status,
 		List<OrderItem> items,
+		OrderDeliveryAddress deliveryAddress,
 		Instant cartUpdatedAt,
 		Instant createdAt) {
 
@@ -25,6 +26,7 @@ public record Order(
 			UUID customerId,
 			String customerEmail,
 			List<OrderItem> items,
+			OrderDeliveryAddress deliveryAddress,
 			Instant cartUpdatedAt) {
 		return new Order(
 				id,
@@ -32,6 +34,7 @@ public record Order(
 				customerEmail,
 				OrderStatus.PENDING,
 				items,
+				deliveryAddress,
 				cartUpdatedAt,
 				Instant.now().truncatedTo(ChronoUnit.MILLIS));
 	}
@@ -41,21 +44,31 @@ public record Order(
 			throw new OrderCannotBeCancelledException();
 		}
 		return new Order(
-				id, customerId, customerEmail, OrderStatus.CANCELLED, items, cartUpdatedAt, createdAt);
+				id, customerId, customerEmail, OrderStatus.CANCELLED, items, deliveryAddress, cartUpdatedAt, createdAt);
 	}
 
-	public Order confirm(List<OrderItem> reservedItems) {
+	public Order awaitPayment(List<OrderItem> reservedItems) {
 		if (status != OrderStatus.PENDING) {
 			return this;
 		}
 		return new Order(
-				id, customerId, customerEmail, OrderStatus.CONFIRMED, reservedItems, cartUpdatedAt, createdAt);
+				id, customerId, customerEmail, OrderStatus.PAYMENT_PENDING, reservedItems, deliveryAddress,
+				cartUpdatedAt, createdAt);
+	}
+
+	public Order confirm() {
+		if (status != OrderStatus.PAYMENT_PENDING) {
+			return this;
+		}
+		return new Order(
+				id, customerId, customerEmail, OrderStatus.CONFIRMED, items, deliveryAddress, cartUpdatedAt, createdAt);
 	}
 
 	public Order fail() {
-		if (status != OrderStatus.PENDING) {
+		if (status != OrderStatus.PENDING && status != OrderStatus.PAYMENT_PENDING) {
 			return this;
 		}
-		return new Order(id, customerId, customerEmail, OrderStatus.FAILED, items, cartUpdatedAt, createdAt);
+		return new Order(
+				id, customerId, customerEmail, OrderStatus.FAILED, items, deliveryAddress, cartUpdatedAt, createdAt);
 	}
 }

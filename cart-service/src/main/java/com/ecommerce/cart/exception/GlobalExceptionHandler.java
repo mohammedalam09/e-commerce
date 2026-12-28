@@ -32,6 +32,16 @@ public class GlobalExceptionHandler {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
 	}
 
+	@ExceptionHandler(InventoryServiceUnavailableException.class)
+	ProblemDetail handleInventoryServiceUnavailable(InventoryServiceUnavailableException exception) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+	}
+
+	@ExceptionHandler(InsufficientCartStockException.class)
+	ProblemDetail handleInsufficientCartStock(InsufficientCartStockException exception) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+	}
+
 	@ExceptionHandler(RestClientResponseException.class)
 	ResponseEntity<ProblemDetail> handleOrderServiceFailure(RestClientResponseException exception) {
 		HttpStatus status = switch (exception.getStatusCode().value()) {

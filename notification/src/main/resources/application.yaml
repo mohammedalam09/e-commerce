@@ -13,11 +13,7 @@ spring:
       group-id: notification-service
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-      properties:
-        spring.json.trusted.packages: com.ecommerce.notification.dto
-        spring.json.value.default.type: com.ecommerce.notification.dto.OrderCreatedEvent
-        spring.json.use.type.headers: false
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
   mail:
     host: ${SMTP_HOST:}
     port: ${SMTP_PORT:587}
@@ -40,6 +36,7 @@ eureka:
 notification:
   kafka:
     order-created-topic: ${ORDER_CREATED_TOPIC:orders.created}
+    events-topic: ${NOTIFICATION_EVENTS_TOPIC:ecommerce.notifications.events}
   email:
     from: ${NOTIFICATION_EMAIL_FROM:${SMTP_USERNAME:}}
   sms:

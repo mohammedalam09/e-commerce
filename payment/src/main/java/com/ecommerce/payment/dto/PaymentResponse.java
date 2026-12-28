@@ -3,6 +3,7 @@ package com.ecommerce.payment.dto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 import com.ecommerce.payment.entity.PaymentMethod;
 import com.ecommerce.payment.entity.PaymentStatus;
@@ -20,7 +21,10 @@ public record PaymentResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         List<TransactionResponse> transactions,
-        List<RefundResponse> refunds) {
+        List<RefundResponse> refunds,
+        UUID orderReference,
+        UUID customerReference,
+        String currency) {
 
     public static PaymentResponse from(
             com.ecommerce.payment.entity.Payment payment,
@@ -37,7 +41,10 @@ public record PaymentResponse(
                 payment.getCreatedAt(),
                 payment.getUpdatedAt(),
                 transactions.stream().map(TransactionResponse::from).toList(),
-                refunds.stream().map(RefundResponse::from).toList());
+                refunds.stream().map(RefundResponse::from).toList(),
+                payment.getOrderReference(),
+                payment.getCustomerReference(),
+                payment.getCurrency());
     }
 
     public record TransactionResponse(

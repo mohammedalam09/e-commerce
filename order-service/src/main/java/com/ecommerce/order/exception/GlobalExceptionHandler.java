@@ -22,6 +22,16 @@ public class GlobalExceptionHandler {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
 	}
 
+	@ExceptionHandler(MissingDeliveryAddressException.class)
+	ProblemDetail handleMissingDeliveryAddress(MissingDeliveryAddressException exception) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+	}
+
+	@ExceptionHandler(DependencyUnavailableException.class)
+	ProblemDetail handleDependencyUnavailable(DependencyUnavailableException exception) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+	}
+
 	@ExceptionHandler(IllegalArgumentException.class)
 	ProblemDetail handleInvalidOrderRequest(IllegalArgumentException exception) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());

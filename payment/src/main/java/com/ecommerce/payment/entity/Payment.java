@@ -2,6 +2,7 @@ package com.ecommerce.payment.entity;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,6 +26,17 @@ public class Payment {
     private Long orderId;
 
     private Long customerId;
+
+    private UUID orderReference;
+
+    private UUID customerReference;
+
+    private String customerEmail;
+
+    private String customerPhone;
+
+    @Column(length = 3)
+    private String currency;
 
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;

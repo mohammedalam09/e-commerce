@@ -1,6 +1,7 @@
 package com.ecommerce.shipping.controller;
 
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,7 +21,7 @@ import com.ecommerce.shipping.service.ShippingService;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/shipments")
+@RequestMapping("/api/shipping")
 public class ShippingController {
 
     private final ShippingService shippingService;
@@ -40,8 +41,11 @@ public class ShippingController {
     }
 
     @GetMapping("/order/{orderId}")
-    public List<Shipment> getShipmentsByOrder(@PathVariable Long orderId) {
-        return shippingService.getShipmentsByOrder(orderId);
+    public List<Shipment> getShipmentsByOrder(@PathVariable String orderId) {
+        if (orderId.chars().allMatch(Character::isDigit)) {
+            return shippingService.getShipmentsByOrder(Long.valueOf(orderId));
+        }
+        return shippingService.getShipmentsByOrderReference(UUID.fromString(orderId));
     }
 
     @PutMapping("/{shipmentId}/status")

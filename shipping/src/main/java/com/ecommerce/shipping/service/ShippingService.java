@@ -8,7 +8,11 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 import com.ecommerce.shipping.dto.CarrierTrackingEvent;
+import com.ecommerce.shipping.dto.CarrierCreateShipmentRequest;
+import com.ecommerce.shipping.dto.CarrierShipmentResponse;
 import com.ecommerce.shipping.dto.CreateShipmentRequest;
+import com.ecommerce.shipping.dto.OrderShippingCommand;
+import com.ecommerce.shipping.dto.ShipmentLine;
 import com.ecommerce.shipping.dto.ShipmentEvent;
 import com.ecommerce.shipping.dto.ShipmentTrackingResponse;
 import com.ecommerce.shipping.dto.UpdateShipmentStatusRequest;
@@ -19,16 +23,22 @@ import com.ecommerce.shipping.exception.ShipmentNotFoundException;
 import com.ecommerce.shipping.exception.ShipmentStateException;
 import com.ecommerce.shipping.kafka.ShippingProducer;
 import com.ecommerce.shipping.repository.ShipmentRepository;
+import com.ecommerce.shipping.client.CarrierClient;
 
 @Service
 public class ShippingService {
 
     private final ShipmentRepository shipmentRepository;
     private final ShippingProducer shippingProducer;
+    private final CarrierClient carrierClient;
 
-    public ShippingService(ShipmentRepository shipmentRepository, ShippingProducer shippingProducer) {
+    public ShippingService(
+            ShipmentRepository shipmentRepository,
+            ShippingProducer shippingProducer,
+            CarrierClient carrierClient) {
         this.shipmentRepository = shipmentRepository;
         this.shippingProducer = shippingProducer;
+        this.carrierClient = carrierClient;
     }
 
     public Shipment createShipment(CreateShipmentRequest request) {
@@ -59,12 +69,66 @@ public class ShippingService {
         return shipment;
     }
 
+    public Shipment createShipment(OrderShippingCommand request) {
+        if (request.orderId() == null || request.customerId() == null || request.address() == null
+                || request.items() == null || request.items().isEmpty()) {
+            throw new IllegalArgumentException("Shipment command requires an order, customer, address, and items");
+        }
+        if (request.items().stream().anyMatch(item -> item.productId() == null || item.quantity() <= 0)) {
+            throw new IllegalArgumentException("Shipment command contains an invalid item");
+        }
+
+        var existing = shipmentRepository.findFirstByOrderReference(request.orderId());
+        if (existing.isPresent()) {
+            publishEvent("SHIPMENT_CREATED", existing.get(), existing.get().getCreatedAt());
+            return existing.get();
+        }
+
+        CarrierShipmentResponse carrier = carrierClient.createShipment(new CarrierCreateShipmentRequest(
+                request.orderId(),
+                request.customerId(),
+                request.customerEmail(),
+                request.customerPhone(),
+                request.items(),
+                request.address()));
+
+        LocalDateTime now = LocalDateTime.now();
+        Shipment shipment = new Shipment();
+        shipment.setShipmentNumber("SHP-" + UUID.randomUUID().toString().replace("-", "").toUpperCase());
+        shipment.setOrderReference(request.orderId());
+        shipment.setCustomerReference(request.customerId());
+        shipment.setCustomerEmail(request.customerEmail());
+        shipment.setCustomerPhone(request.customerPhone());
+        shipment.setItems(request.items().stream()
+                .map(item -> new ShipmentLine(item.productId(), item.quantity()))
+                .toList());
+        shipment.setCourierId(carrier.courierId());
+        shipment.setTrackingNumber(carrier.trackingNumber());
+        shipment.setShippingAddress(toAddress(request.address()));
+        shipment.setShipmentStatus(ShipmentStatus.SHIPMENT_CREATED);
+        shipment.setEstimatedDeliveryDate(carrier.estimatedDeliveryDate());
+        shipment.setCreatedAt(now);
+        shipment.setTrackingHistory(new ArrayList<>(List.of(new ShipmentTracking(
+                ShipmentStatus.SHIPMENT_CREATED.name(),
+                null,
+                "Shipment created with " + carrier.courierId(),
+                now))));
+
+        shipment = shipmentRepository.save(shipment);
+        publishEvent("SHIPMENT_CREATED", shipment, now);
+        return shipment;
+    }
+
     public Shipment getShipment(String shipmentId) {
         return findShipment(shipmentId);
     }
 
     public List<Shipment> getShipmentsByOrder(Long orderId) {
         return shipmentRepository.findAllByOrderIdOrderByCreatedAtAsc(orderId);
+    }
+
+    public List<Shipment> getShipmentsByOrderReference(UUID orderId) {
+        return shipmentRepository.findAllByOrderReferenceOrderByCreatedAtAsc(orderId);
     }
 
     public ShipmentTrackingResponse getShipmentByTrackingNumber(String trackingNumber) {
@@ -163,6 +227,25 @@ public class ShippingService {
                 shipment.getShipmentNumber(),
                 shipment.getOrderId(),
                 shipment.getShipmentStatus(),
-                occurredAt));
+                occurredAt,
+                shipment.getOrderReference(),
+                shipment.getCustomerReference(),
+                shipment.getCustomerEmail(),
+                shipment.getCustomerPhone(),
+                shipment.getTrackingNumber()));
+    }
+
+    private com.ecommerce.shipping.entity.ShippingAddress toAddress(OrderShippingCommand.Address address) {
+        com.ecommerce.shipping.entity.ShippingAddress entity =
+                new com.ecommerce.shipping.entity.ShippingAddress();
+        entity.setRecipientName(address.recipientName());
+        entity.setPhoneNumber(address.phoneNumber());
+        entity.setAddressLine1(address.addressLine1());
+        entity.setAddressLine2(address.addressLine2());
+        entity.setCity(address.city());
+        entity.setState(address.stateProvince());
+        entity.setCountry(address.country());
+        entity.setPostalCode(address.postalCode());
+        return entity;
     }
 }

@@ -44,6 +44,14 @@ app:
     results-topic: ${ORDER_SAGA_RESULTS_TOPIC:ecommerce.orders.saga.results}
     events-topic: ${ORDER_SAGA_EVENTS_TOPIC:ecommerce.orders.events}
     dead-letter-topic: ${ORDER_SAGA_DLT_TOPIC:order-service-saga.DLT}
+  payment:
+    commands-topic: ${PAYMENT_COMMANDS_TOPIC:ecommerce.payments.commands}
+    events-topic: ${PAYMENT_EVENTS_TOPIC:ecommerce.payments.events}
+    default-method: ${PAYMENT_DEFAULT_METHOD:CREDIT_CARD}
+  shipping:
+    commands-topic: ${SHIPPING_COMMANDS_TOPIC:ecommerce.shipping.commands}
+  notification:
+    events-topic: ${NOTIFICATION_EVENTS_TOPIC:ecommerce.notifications.events}
 
 management:
   server:

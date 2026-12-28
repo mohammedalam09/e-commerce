@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.math.BigDecimal;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,12 +18,21 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import com.ecommerce.order.client.InventoryClient;
+import com.ecommerce.order.client.CustomerClient;
+import com.ecommerce.order.client.ProductClient;
+import com.ecommerce.order.dto.CustomerAddress;
+import com.ecommerce.order.dto.ProductDetails;
 import com.ecommerce.order.dto.OrderEvent;
 import com.ecommerce.order.dto.OrderResponse;
 import com.ecommerce.order.dto.OrderSagaCommand;
 import com.ecommerce.order.dto.OrderSagaResult;
+import com.ecommerce.order.dto.PaymentCommand;
+import com.ecommerce.order.dto.PaymentStatusEvent;
+import com.ecommerce.order.dto.NotificationEvent;
 import com.ecommerce.order.dto.PlaceOrderRequest;
+import com.ecommerce.order.dto.ShippingCommand;
 import com.ecommerce.order.entity.Order;
+import com.ecommerce.order.entity.OrderDeliveryAddress;
 import com.ecommerce.order.entity.OrderItem;
 import com.ecommerce.order.entity.OrderStatus;
 import com.ecommerce.order.exception.OrderNotFoundException;
@@ -42,29 +52,47 @@ public class OrderService {
 	private final OrderByCustomerRepository ordersByCustomer;
 	private final OrderByIdRepository ordersById;
 	private final InventoryClient inventoryClient;
+	private final CustomerClient customerClient;
+	private final ProductClient productClient;
 	private final KafkaTemplate<Object, Object> kafkaTemplate;
 	private final ObjectMapper objectMapper;
 	private final String inventoryServiceToken;
 	private final String commandsTopic;
 	private final String eventsTopic;
+	private final String paymentCommandsTopic;
+	private final String shippingCommandsTopic;
+	private final String notificationEventsTopic;
+	private final String defaultPaymentMethod;
 
 	public OrderService(
 			OrderByCustomerRepository ordersByCustomer,
 			OrderByIdRepository ordersById,
 			InventoryClient inventoryClient,
+			CustomerClient customerClient,
+			ProductClient productClient,
 			KafkaTemplate<Object, Object> kafkaTemplate,
 			ObjectMapper objectMapper,
 			@Value("${app.inventory.service-token}") String inventoryServiceToken,
 			@Value("${app.saga.commands-topic}") String commandsTopic,
-			@Value("${app.saga.events-topic}") String eventsTopic) {
+			@Value("${app.saga.events-topic}") String eventsTopic,
+			@Value("${app.payment.commands-topic}") String paymentCommandsTopic,
+			@Value("${app.shipping.commands-topic}") String shippingCommandsTopic,
+			@Value("${app.notification.events-topic}") String notificationEventsTopic,
+			@Value("${app.payment.default-method}") String defaultPaymentMethod) {
 		this.ordersByCustomer = ordersByCustomer;
 		this.ordersById = ordersById;
 		this.inventoryClient = inventoryClient;
+		this.customerClient = customerClient;
+		this.productClient = productClient;
 		this.kafkaTemplate = kafkaTemplate;
 		this.objectMapper = objectMapper;
 		this.inventoryServiceToken = inventoryServiceToken;
 		this.commandsTopic = commandsTopic;
 		this.eventsTopic = eventsTopic;
+		this.paymentCommandsTopic = paymentCommandsTopic;
+		this.shippingCommandsTopic = shippingCommandsTopic;
+		this.notificationEventsTopic = notificationEventsTopic;
+		this.defaultPaymentMethod = defaultPaymentMethod;
 	}
 
 	public OrderResponse place(
@@ -84,9 +112,20 @@ public class OrderService {
 		}
 
 		List<OrderItem> pendingItems = normalizedItems.stream()
-				.map(item -> new OrderItem(item.productId(), item.quantity(), null, null, null))
+				.map(item -> {
+					ProductDetails product = productClient.getById(item.productId());
+					return new OrderItem(
+							item.productId(),
+							item.quantity(),
+							product.sku(),
+							product.price(),
+							product.currency());
+				})
 				.toList();
-		Order order = Order.place(orderId, customerId, customerEmail, pendingItems, cartUpdatedAt);
+		CustomerAddress defaultAddress = customerClient.getDefaultAddress();
+		OrderDeliveryAddress deliveryAddress = defaultAddress.toDeliveryAddress();
+		Order order = Order.place(
+				orderId, customerId, customerEmail, pendingItems, deliveryAddress, cartUpdatedAt);
 		try {
 			ordersById.save(new OrderById(order));
 			ordersByCustomer.save(new OrderByCustomer(order));
@@ -175,8 +214,56 @@ public class OrderService {
 		try {
 			saveBothViews(failed);
 			publishOrderEvent(failed);
+			publishNotification(failed, "ORDER_INVENTORY_FAILED",
+					"Your order " + failed.id() + " could not be fulfilled because inventory was unavailable.");
 		} catch (RuntimeException persistenceFailure) {
 			throw persistenceFailure;
+		}
+	}
+
+	@KafkaListener(topics = "${app.payment.events-topic}")
+	public void consumePaymentEvent(String json) throws IOException {
+		PaymentStatusEvent event = objectMapper.readValue(json, PaymentStatusEvent.class);
+		if (event.orderReference() == null || event.customerReference() == null) {
+			LOGGER.warn("Ignoring payment event without order/customer references");
+			return;
+		}
+		Order order = ordersById.findById(event.orderReference())
+				.map(OrderById::toDomain)
+				.orElse(null);
+		if (order == null || !order.customerId().equals(event.customerReference())) {
+			LOGGER.warn("Ignoring payment event for an unknown order {}", event.orderReference());
+			return;
+		}
+		if (order.status() != OrderStatus.PAYMENT_PENDING) {
+			return;
+		}
+
+		if ("SUCCESS".equals(event.status())) {
+			Order confirmed = order.confirm();
+			saveBothViews(confirmed);
+			publishCommand(new OrderSagaCommand(
+					OrderSagaCommand.Operation.CONFIRM,
+					order.id(),
+					order.customerId(),
+					toCommandItems(order)));
+			publishOrderEvent(confirmed);
+			publishShippingCommand(confirmed);
+			publishNotification(confirmed, "ORDER_CONFIRMED",
+					"Your order " + confirmed.id() + " is confirmed.");
+			return;
+		}
+		if ("FAILED".equals(event.status())) {
+			Order failed = order.fail();
+			saveBothViews(failed);
+			publishCommand(new OrderSagaCommand(
+					OrderSagaCommand.Operation.RELEASE,
+					order.id(),
+					order.customerId(),
+					toCommandItems(order)));
+			publishOrderEvent(failed);
+			publishNotification(failed, "ORDER_PAYMENT_FAILED",
+					"Payment failed for order " + failed.id() + ". Reserved stock was released.");
 		}
 	}
 
@@ -188,10 +275,18 @@ public class OrderService {
 				.forEach(row -> publishReservationCommand(row.toDomain()));
 	}
 
+	@Scheduled(
+			fixedDelayString = "${app.saga.pending-republish-ms:10000}",
+			initialDelayString = "${app.saga.pending-initial-delay-ms:1000}")
+	public void republishPaymentPendingOrders() {
+		ordersById.findByStatus(OrderStatus.PAYMENT_PENDING)
+				.forEach(row -> publishPaymentCommand(row.toDomain()));
+	}
+
 	private void completeReservation(Order pending, List<OrderItem> snapshots) {
-		Order confirmed = pending.confirm(snapshots);
+		Order paymentPending = pending.awaitPayment(snapshots);
 		try {
-			saveBothViews(confirmed);
+			saveBothViews(paymentPending);
 		} catch (RuntimeException persistenceFailure) {
 			// A Cassandra timeout can be ambiguous: the last write may have committed.
 			// Check the authoritative by-ID row before compensating a committed order.
@@ -204,9 +299,9 @@ public class OrderService {
 				persistenceFailure.addSuppressed(verificationFailure);
 			}
 			if (stored != null
-					&& stored.status() == OrderStatus.CONFIRMED
+					&& stored.status() == OrderStatus.PAYMENT_PENDING
 					&& stored.items().equals(snapshots)) {
-				publishOrderEvent(stored);
+				publishPaymentCommand(stored);
 				return;
 			}
 			// This is an idempotent Kafka command. Inventory releases a reservation at most once.
@@ -217,7 +312,8 @@ public class OrderService {
 					toCommandItems(pending)));
 			throw persistenceFailure;
 		}
-		publishOrderEvent(confirmed);
+		publishOrderEvent(paymentPending);
+		publishPaymentCommand(paymentPending);
 	}
 
 	private void saveBothViews(Order order) {
@@ -235,8 +331,68 @@ public class OrderService {
 
 	private List<OrderSagaCommand.Item> toCommandItems(Order order) {
 		return order.items().stream()
-				.map(item -> new OrderSagaCommand.Item(item.productId(), item.quantity()))
+				.map(item -> new OrderSagaCommand.Item(
+						item.productId(), item.quantity(), item.sku(), item.unitPrice(), item.currency()))
 				.toList();
+	}
+
+	private void publishPaymentCommand(Order order) {
+		BigDecimal amount = order.items().stream()
+				.map(item -> item.unitPrice().multiply(BigDecimal.valueOf(item.quantity())))
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+		if (order.items().stream().map(OrderItem::currency).distinct().count() != 1) {
+			throw new IllegalArgumentException("All order items must use the same currency");
+		}
+		PaymentCommand command = new PaymentCommand(
+				order.id(),
+				order.customerId(),
+				order.customerEmail(),
+				order.deliveryAddress().phoneNumber(),
+				amount,
+				order.items().getFirst().currency(),
+				defaultPaymentMethod,
+				order.id().toString());
+		publishAsync(paymentCommandsTopic, order.id().toString(), command, "payment command");
+	}
+
+	private void publishShippingCommand(Order order) {
+		ShippingCommand command = new ShippingCommand(
+				order.id(),
+				order.customerId(),
+				order.customerEmail(),
+				order.deliveryAddress().phoneNumber(),
+				order.items().stream()
+						.map(item -> new ShippingCommand.Item(item.productId(), item.quantity()))
+						.toList(),
+				order.deliveryAddress());
+		publishAsync(shippingCommandsTopic, order.id().toString(), command, "shipping command");
+	}
+
+	private void publishNotification(Order order, String eventType, String message) {
+		NotificationEvent event = new NotificationEvent(
+				order.id() + ":" + eventType,
+				eventType,
+				order.id(),
+				order.customerId(),
+				order.customerEmail(),
+				order.deliveryAddress().phoneNumber(),
+				eventType.replace('_', ' '),
+				message,
+				Instant.now());
+		publishAsync(notificationEventsTopic, event.eventId(), event, "notification event");
+	}
+
+	private void publishAsync(String topic, String key, Object event, String eventName) {
+		try {
+			kafkaTemplate.send(topic, key, objectMapper.writeValueAsString(event))
+					.whenComplete((ignored, failure) -> {
+						if (failure != null) {
+							LOGGER.warn("Could not publish {} for {}", eventName, key, failure);
+						}
+					});
+		} catch (IOException exception) {
+			throw new IllegalStateException("Could not serialize " + eventName, exception);
+		}
 	}
 
 	private void publishCommand(OrderSagaCommand command) {
