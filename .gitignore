@@ -2,6 +2,7 @@
 .env
 .env-*
 .github
+/data/
 
 HELP.md
 target/

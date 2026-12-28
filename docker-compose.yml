@@ -370,7 +370,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - postgres-data:/var/lib/postgresql
+      - ./data/postgres-db:/var/lib/postgresql
       - ./infrastructure/postgres/start-postgres.sh:/opt/start-postgres.sh:ro
       - ./infrastructure/postgres/create-inventory.sql:/opt/create-inventory.sql:ro
     healthcheck:
@@ -398,7 +398,7 @@ services:
     ports:
       - "9042:9042"
     volumes:
-      - order-cassandra-data:/var/lib/cassandra
+      - ./data/order-service-db:/var/lib/cassandra
     healthcheck:
       test:
         - CMD-SHELL
@@ -421,7 +421,7 @@ services:
     ports:
       - "27017:27017"
     volumes:
-      - product-mongo-data:/data/db
+      - ./data/product-service-db:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
@@ -452,7 +452,7 @@ services:
     ports:
       - "3307:3306"
     volumes:
-      - mysql-data:/var/lib/mysql
+      - ./data/mysql-db:/var/lib/mysql
       - ./infrastructure/mysql/10-create-additional-databases.sh:/docker-entrypoint-initdb.d/10-create-additional-databases.sh:ro
     healthcheck:
       test: [ "CMD-SHELL", "mysqladmin ping -h localhost -u \"$${MYSQL_USER}\" -p\"$${MYSQL_PASSWORD}\" --silent" ]
@@ -482,7 +482,7 @@ services:
       KAFKA_NUM_PARTITIONS: 1
       KAFKA_HEAP_OPTS: -Xms256m -Xmx384m
     volumes:
-      - kafka-data:/var/lib/kafka/data
+      - ./data/kafka:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
       interval: 10s
@@ -543,7 +543,7 @@ services:
     image: redis:8-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
-      - redis-data:/data
+      - ./data/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -577,7 +577,7 @@ services:
       - "127.0.0.1:9090:9090"
     volumes:
       - ./infrastructure/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheus-data:/prometheus
+      - ./data/prometheus:/prometheus
     healthcheck:
       test: [ "CMD-SHELL", "wget -qO- http://localhost:9090/-/ready >/dev/null" ]
       interval: 10s
@@ -593,7 +593,7 @@ services:
       - -config.file=/etc/loki/local-config.yaml
     volumes:
       - ./infrastructure/observability/loki-config.yaml:/etc/loki/local-config.yaml:ro
-      - loki-data:/loki
+      - ./data/loki:/loki
     healthcheck:
       test: [ "CMD-SHELL", "wget -qO- http://localhost:3100/ready | grep -q ready" ]
       interval: 10s
@@ -612,7 +612,7 @@ services:
     volumes:
       - ./infrastructure/observability/config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - alloy-data:/var/lib/alloy/data
+      - ./data/alloy:/var/lib/alloy/data
     depends_on:
       - loki
     restart: unless-stopped
@@ -627,7 +627,7 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
-      - grafana-data:/var/lib/grafana
+      - ./data/grafana:/var/lib/grafana
       - ./infrastructure/observability/grafana/provisioning:/etc/grafana/provisioning:ro
     depends_on:
       - prometheus
@@ -640,16 +640,3 @@ services:
       retries: 10
       start_period: 30s
     restart: unless-stopped
-
-volumes:
-  postgres-data:
-  order-cassandra-data:
-  product-mongo-data:
-  inventory-postgres-data:
-  mysql-data:
-  kafka-data:
-  redis-data:
-  prometheus-data:
-  loki-data:
-  alloy-data:
-  grafana-data:
