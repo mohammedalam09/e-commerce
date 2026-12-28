@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 
-@FeignClient(name = "INVENTORY-SERVICE")
+@FeignClient(name = "INVENTORY")
 public interface InventoryClient {
 
 	@PostMapping("/internal/inventory/reservations/{orderId}/release")

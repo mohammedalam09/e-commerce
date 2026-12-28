@@ -1,6 +1,7 @@
 package com.ecommerce.inventory.repository;
 
 import java.util.Optional;
+import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -24,6 +25,14 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
 			@Param("productId") String productId,
 			@Param("sellerId") Long sellerId,
 			@Param("warehouseId") Long warehouseId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+			select inventory from Inventory inventory
+			where inventory.productId = :productId and inventory.availableQuantity > 0
+			order by inventory.sellerId, inventory.warehouseId
+			""")
+	List<Inventory> findAvailableForUpdate(@Param("productId") String productId);
 
 	@Query("""
 			select coalesce(sum(inventory.availableQuantity), 0)

@@ -21,7 +21,7 @@ import com.ecommerce.inventory.service.InventoryService;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/inventory")
+@RequestMapping("/api/inventory")
 public class InventoryController {
 
 	private final InventoryService inventoryService;

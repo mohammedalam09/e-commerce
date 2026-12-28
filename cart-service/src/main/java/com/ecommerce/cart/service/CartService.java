@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import com.ecommerce.cart.client.OrderClient;
 import com.ecommerce.cart.client.ProductClient;
+import com.ecommerce.cart.client.InventoryClient;
 import com.ecommerce.cart.dto.CheckoutItemRequest;
 import com.ecommerce.cart.dto.CheckoutRequest;
 import com.ecommerce.cart.dto.OrderItemRequest;
@@ -15,6 +16,7 @@ import com.ecommerce.cart.dto.OrderResponse;
 import com.ecommerce.cart.dto.ProductDetailsResponse;
 import com.ecommerce.cart.entity.Cart;
 import com.ecommerce.cart.entity.CartItem;
+import com.ecommerce.cart.exception.InsufficientCartStockException;
 import com.ecommerce.cart.repository.CartRepositoryImpl;
 
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ public class CartService {
 	private final CartRepositoryImpl cartRepository;
 	private final OrderClient orderClient;
 	private final ProductClient productClient;
+	private final InventoryClient inventoryClient;
 
 	public Cart getCartByUserId(UUID userId) {
 		return cartRepository.findByUserId(userId)
@@ -37,6 +40,7 @@ public class CartService {
 
 	public Cart addItemToCart(UUID userId, UUID productId, int quantity) {
 		ProductDetailsResponse product = productClient.getById(productId);
+		validateStock(productId, quantity);
 		CartItem item = new CartItem(product.id(), quantity, product.sku(), product.price());
 		Cart cart = getCartByUserId(userId);
 		Cart updatedCart = cart.addItem(item);
@@ -88,6 +92,14 @@ public class CartService {
 			if (!found) {
 				throw new IllegalArgumentException("Checkout item not found in cart: " + checkoutItem.productId());
 			}
+			validateStock(checkoutItem.productId(), checkoutItem.quantity());
+		}
+	}
+
+	private void validateStock(UUID productId, int quantity) {
+		long available = inventoryClient.getStock(productId).availableQuantity();
+		if (available < quantity) {
+			throw new InsufficientCartStockException(productId.toString(), quantity, available);
 		}
 	}
 }

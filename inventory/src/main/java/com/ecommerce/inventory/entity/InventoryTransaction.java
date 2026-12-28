@@ -1,6 +1,7 @@
 package com.ecommerce.inventory.entity;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -26,6 +27,8 @@ public class InventoryTransaction {
     private Long warehouseId;
 
     private Long orderId;
+
+    private UUID orderReference;
 
     private Integer quantity;
 

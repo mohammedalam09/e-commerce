@@ -3,10 +3,12 @@ package com.ecommerce.notification.service;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
 import com.ecommerce.notification.dto.NotificationResponse;
+import com.ecommerce.notification.dto.InterServiceNotificationEvent;
 import com.ecommerce.notification.dto.OrderCreatedEvent;
 import com.ecommerce.notification.entity.Notification;
 import com.ecommerce.notification.entity.NotificationChannel;
@@ -44,6 +46,12 @@ public class NotificationService {
                 .toList();
     }
 
+    public List<NotificationResponse> getNotifications(UUID customerId) {
+        return notificationRepository.findAllByCustomerReferenceOrderByCreatedAtDesc(customerId).stream()
+                .map(NotificationResponse::from)
+                .toList();
+    }
+
     public NotificationResponse markAsRead(String notificationId) {
         Notification notification = notificationRepository.findById(notificationId)
                 .orElseThrow(() -> new NotificationNotFoundException(notificationId));
@@ -69,6 +77,96 @@ public class NotificationService {
         if (!hasDeliveryRecipient) {
             throw new IllegalArgumentException("Order-created event must include an email or phone recipient");
         }
+    }
+
+    public void consumeNotificationEvent(InterServiceNotificationEvent event) {
+        if (event == null || !hasText(event.eventId()) || !hasText(event.eventType())
+                || event.orderId() == null || event.customerId() == null || !hasText(event.message())) {
+            throw new IllegalArgumentException(
+                    "Notification event requires eventId, eventType, orderId, customerId, and message");
+        }
+        boolean hasDeliveryRecipient = false;
+        if (hasText(event.customerEmail())) {
+            deliver(event, NotificationChannel.EMAIL, event.customerEmail());
+            hasDeliveryRecipient = true;
+        }
+        if (hasText(event.customerPhone())) {
+            deliver(event, NotificationChannel.SMS, event.customerPhone());
+            hasDeliveryRecipient = true;
+        }
+        if (!hasDeliveryRecipient) {
+            throw new IllegalArgumentException("Notification event must include an email or phone recipient");
+        }
+    }
+
+    private void deliver(
+            InterServiceNotificationEvent event,
+            NotificationChannel channel,
+            String recipient) {
+        String deliveryKey = event.eventId() + ":" + channel.name();
+        Notification notification = notificationRepository.findByDeliveryKey(deliveryKey)
+                .orElseGet(() -> newNotification(event, channel, recipient, deliveryKey));
+        if (notification.getNotificationStatus() == NotificationStatus.SENT) {
+            return;
+        }
+
+        Optional<NotificationTemplate> template = templateRepository
+                .findFirstByEventTypeAndChannelAndActiveTrue(event.eventType(), channel);
+        notification.setEventType(event.eventType());
+        notification.setChannel(channel);
+        notification.setRecipient(recipient);
+        notification.setCustomerReference(event.customerId());
+        notification.setDeliveryKey(deliveryKey);
+        notification.setSubject(template.map(NotificationTemplate::getSubjectTemplate)
+                .filter(NotificationService::hasText)
+                .map(value -> render(value, event))
+                .orElseGet(() -> hasText(event.subject()) ? event.subject() : event.eventType()));
+        notification.setMessage(template.map(NotificationTemplate::getBodyTemplate)
+                .filter(NotificationService::hasText)
+                .map(value -> render(value, event))
+                .orElse(event.message()));
+        notification.setNotificationStatus(NotificationStatus.PROCESSING);
+        notification.setLastError(null);
+        notificationRepository.save(notification);
+
+        try {
+            if (channel == NotificationChannel.EMAIL) {
+                emailService.send(recipient, notification.getSubject(), notification.getMessage());
+            } else if (channel == NotificationChannel.SMS) {
+                smsService.send(recipient, notification.getMessage());
+            } else {
+                throw new NotificationDeliveryException("Unsupported notification channel: " + channel);
+            }
+        } catch (NotificationDeliveryException exception) {
+            notification.setNotificationStatus(NotificationStatus.FAILED);
+            notification.setRetryCount((notification.getRetryCount() == null ? 0 : notification.getRetryCount()) + 1);
+            notification.setLastError(exception.getMessage());
+            notificationRepository.save(notification);
+            throw exception;
+        }
+
+        notification.setNotificationStatus(NotificationStatus.SENT);
+        notification.setSentAt(LocalDateTime.now());
+        notification.setRetryCount(notification.getRetryCount() == null ? 0 : notification.getRetryCount());
+        notificationRepository.save(notification);
+    }
+
+    private Notification newNotification(
+            InterServiceNotificationEvent event,
+            NotificationChannel channel,
+            String recipient,
+            String deliveryKey) {
+        Notification notification = new Notification();
+        notification.setCustomerReference(event.customerId());
+        notification.setEventType(event.eventType());
+        notification.setChannel(channel);
+        notification.setRecipient(recipient);
+        notification.setDeliveryKey(deliveryKey);
+        notification.setNotificationStatus(NotificationStatus.PENDING);
+        notification.setRetryCount(0);
+        notification.setRead(false);
+        notification.setCreatedAt(LocalDateTime.now());
+        return notification;
     }
 
     private void deliver(OrderCreatedEvent event, NotificationChannel channel, String recipient) {
@@ -155,6 +253,17 @@ public class NotificationService {
                 .replace("{{customerId}}", String.valueOf(event.customerId()))
                 .replace("{{totalAmount}}", event.totalAmount() == null ? "" : event.totalAmount().toPlainString())
                 .replace("{{currency}}", event.currency() == null ? "" : event.currency());
+    }
+
+    private String render(String template, InterServiceNotificationEvent event) {
+        if (template == null || template.isBlank()) {
+            throw new NotificationDeliveryException("Notification template body is empty");
+        }
+        return template
+                .replace("{{orderId}}", String.valueOf(event.orderId()))
+                .replace("{{customerId}}", String.valueOf(event.customerId()))
+                .replace("{{eventType}}", event.eventType())
+                .replace("{{message}}", event.message());
     }
 
     private void validateEvent(OrderCreatedEvent event) {

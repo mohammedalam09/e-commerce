@@ -9,6 +9,8 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 
 public class ShippingAddress {
+private String addressLine2;
+
 private String recipientName;
 
     private String phoneNumber;

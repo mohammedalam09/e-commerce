@@ -1,6 +1,6 @@
 spring:
   application:
-    name: payment
+    name: payment-service
   datasource:
     url: ${PAYMENT_DB_URL:jdbc:postgresql://127.0.0.1:5434/ecommerce_payment}
     username: ${PAYMENT_DB_USERNAME:ecommerce}
@@ -19,15 +19,35 @@ spring:
       group-id: payment-service
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-      properties:
-        spring.json.trusted.packages: com.ecommerce.payment.dto
-        spring.json.value.default.type: com.ecommerce.payment.dto.PaymentWebhookRequest
-        spring.json.use.type.headers: false
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
 
 payment:
   kafka:
-    payment-events-topic: ${PAYMENT_EVENTS_TOPIC:payment.events}
+    payment-events-topic: ${PAYMENT_EVENTS_TOPIC:ecommerce.payments.events}
     gateway-events-topic: ${PAYMENT_GATEWAY_EVENTS_TOPIC:payment.gateway.events}
+    payment-commands-topic: ${PAYMENT_COMMANDS_TOPIC:ecommerce.payments.commands}
+    notification-events-topic: ${NOTIFICATION_EVENTS_TOPIC:ecommerce.notifications.events}
   webhook:
     secret: ${PAYMENT_WEBHOOK_SECRET:}
+
+server:
+  port: ${PAYMENT_SERVER_PORT:8085}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+management:
+  server:
+    port: 9000
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

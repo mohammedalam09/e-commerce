@@ -34,8 +34,18 @@ public class OrderItemTypeSchemaMigration implements ApplicationRunner {
 		addFieldIfMissing(keyspaceId, userType, "sku", "text");
 		addFieldIfMissing(keyspaceId, userType, "unit_price", "decimal");
 		addFieldIfMissing(keyspaceId, userType, "currency", "text");
-		addColumnIfMissing(keyspaceId, "orders_by_id");
-		addColumnIfMissing(keyspaceId, "orders_by_customer");
+		for (String table : new String[] { "orders_by_id", "orders_by_customer" }) {
+			addColumnIfMissing(keyspaceId, table, "cart_updated_at", "timestamp");
+			addColumnIfMissing(keyspaceId, table, "delivery_address_id", "uuid");
+			addColumnIfMissing(keyspaceId, table, "delivery_recipient_name", "text");
+			addColumnIfMissing(keyspaceId, table, "delivery_phone_number", "text");
+			addColumnIfMissing(keyspaceId, table, "delivery_address_line1", "text");
+			addColumnIfMissing(keyspaceId, table, "delivery_address_line2", "text");
+			addColumnIfMissing(keyspaceId, table, "delivery_city", "text");
+			addColumnIfMissing(keyspaceId, table, "delivery_state_province", "text");
+			addColumnIfMissing(keyspaceId, table, "delivery_postal_code", "text");
+			addColumnIfMissing(keyspaceId, table, "delivery_country", "text");
+		}
 	}
 
 	private void addFieldIfMissing(
@@ -50,9 +60,13 @@ public class OrderItemTypeSchemaMigration implements ApplicationRunner {
 		}
 	}
 
-	private void addColumnIfMissing(CqlIdentifier keyspaceId, String tableName) {
+	private void addColumnIfMissing(
+			CqlIdentifier keyspaceId,
+			String tableName,
+			String columnName,
+			String cqlType) {
 		CqlIdentifier tableId = CqlIdentifier.fromCql(tableName);
-		CqlIdentifier columnId = CqlIdentifier.fromCql("cart_updated_at");
+		CqlIdentifier columnId = CqlIdentifier.fromCql(columnName);
 		var table = session.getMetadata()
 				.getKeyspace(keyspaceId)
 				.flatMap(keyspace -> keyspace.getTable(tableId))
@@ -61,7 +75,7 @@ public class OrderItemTypeSchemaMigration implements ApplicationRunner {
 		if (table.getColumn(columnId).isEmpty()) {
 			session.execute("ALTER TABLE " + keyspaceId.asCql(true)
 					+ "." + tableId.asCql(true)
-					+ " ADD " + columnId.asCql(true) + " timestamp");
+					+ " ADD " + columnId.asCql(true) + " " + cqlType);
 		}
 	}
 }

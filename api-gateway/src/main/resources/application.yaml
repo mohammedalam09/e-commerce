@@ -39,7 +39,7 @@ spring:
               metadata:
                 authenticated: true
             - id: inventory-openapi
-              uri: lb://INVENTORY-SERVICE
+              uri: lb://INVENTORY
               predicates:
                 - Path=/v3/api-docs/inventory
                 - Method=GET
@@ -145,25 +145,25 @@ spring:
             - id: inventory
               uri: lb://INVENTORY
               predicates:
-                - Path=/api/inventory/**
+                - Path=/api/inventory,/api/inventory/**
               metadata:
                 authenticated: true
             - id: payment
               uri: lb://PAYMENT-SERVICE
               predicates:
-                - Path=/api/payments/**
+                - Path=/api/payments,/api/payments/**
               metadata:
                 authenticated: true
             - id: shipping
               uri: lb://SHIPPING
               predicates:
-                - Path=/api/shipping/**
+                - Path=/api/shipping,/api/shipping/**
               metadata:
                 authenticated: true
             - id: notification
               uri: lb://NOTIFICATION
               predicates:
-                - Path=/api/notifications/**
+                - Path=/api/notifications,/api/notifications/**
               metadata:
                 authenticated: true
 

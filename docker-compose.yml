@@ -44,6 +44,21 @@ services:
       - "8080:8080"
     restart: unless-stopped
 
+  payment-postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ecommerce_payment
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?Set POSTGRES_ADMIN_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+    volumes:
+      - payment-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   inventory-postgres:
     image: postgres:18
     command: ["postgres", "-c", "wal_level=logical"]
@@ -148,7 +163,7 @@ services:
     ports:
       - "8761:8761"
     healthcheck:
-      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/8761; printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; grep -q UP <&3'"]
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/9000; printf \"GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; grep -q UP <&3'"]
       interval: 10s
       timeout: 5s
       retries: 15
@@ -219,10 +234,15 @@ services:
         condition: service_completed_successfully
       discovery-service:
         condition: service_started
+      kafka:
+        condition: service_healthy
     environment:
       INVENTORY_DB_URL: jdbc:postgresql://inventory-postgres:5432/ecommerce_inventory
       INVENTORY_DB_USERNAME: ${POSTGRES_USER:-ecommerce}
       INVENTORY_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ORDER_SAGA_COMMANDS_TOPIC: ${ORDER_SAGA_COMMANDS_TOPIC:-ecommerce.orders.saga.commands}
+      ORDER_SAGA_RESULTS_TOPIC: ${ORDER_SAGA_RESULTS_TOPIC:-ecommerce.orders.saga.results}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
     ports:
       - "8082:8082"
@@ -232,6 +252,45 @@ services:
       timeout: 5s
       retries: 15
       start_period: 45s
+    restart: unless-stopped
+
+  payment-service:
+    build:
+      context: ./payment
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-25
+        WORKDIR /workspace
+        COPY pom.xml ./
+        COPY src/ src/
+        RUN mvn -B -DskipTests package
+        WORKDIR /app
+        RUN cp /workspace/target/payment-*.jar /app/app.jar
+        EXPOSE 8085
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    depends_on:
+      payment-postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+    environment:
+      PAYMENT_DB_URL: jdbc:postgresql://payment-postgres:5432/ecommerce_payment
+      PAYMENT_DB_USERNAME: ${POSTGRES_ADMIN_USER:?Set POSTGRES_ADMIN_USER in .env}
+      PAYMENT_DB_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+      PAYMENT_SERVER_PORT: 8085
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PAYMENT_COMMANDS_TOPIC: ${PAYMENT_COMMANDS_TOPIC:-ecommerce.payments.commands}
+      PAYMENT_EVENTS_TOPIC: ${PAYMENT_EVENTS_TOPIC:-ecommerce.payments.events}
+      PAYMENT_GATEWAY_EVENTS_TOPIC: ${PAYMENT_GATEWAY_EVENTS_TOPIC:-payment.gateway.events}
+      NOTIFICATION_EVENTS_TOPIC: ${NOTIFICATION_EVENTS_TOPIC:-ecommerce.notifications.events}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    ports:
+      - "8085:8085"
+    healthcheck: *spring-actuator-healthcheck
     restart: unless-stopped
 
   shipping-service:
@@ -259,6 +318,11 @@ services:
     environment:
       SHIPPING_MONGODB_URI: mongodb://mongodb:27017/ecommerce_shipping
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SHIPPING_COMMANDS_TOPIC: ${SHIPPING_COMMANDS_TOPIC:-ecommerce.shipping.commands}
+      SHIPPING_EVENTS_TOPIC: ${SHIPPING_EVENTS_TOPIC:-shipping.events}
+      SHIPPING_CARRIER_EVENTS_TOPIC: ${SHIPPING_CARRIER_EVENTS_TOPIC:-shipping.carrier.events}
+      SHIPPING_CARRIER_BASE_URL: http://localhost:8083
+      NOTIFICATION_EVENTS_TOPIC: ${NOTIFICATION_EVENTS_TOPIC:-ecommerce.notifications.events}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
     ports:
       - "8083:8083"
@@ -287,6 +351,8 @@ services:
     environment:
       NOTIFICATION_MONGODB_URI: mongodb://mongodb:27017/ecommerce_notification
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ORDER_CREATED_TOPIC: ${ORDER_CREATED_TOPIC:-orders.created}
+      NOTIFICATION_EVENTS_TOPIC: ${NOTIFICATION_EVENTS_TOPIC:-ecommerce.notifications.events}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
     ports:
       - "8084:8084"
@@ -329,6 +395,11 @@ services:
       ORDER_SAGA_COMMANDS_TOPIC: ${ORDER_SAGA_COMMANDS_TOPIC:-ecommerce.orders.saga.commands}
       ORDER_SAGA_RESULTS_TOPIC: ${ORDER_SAGA_RESULTS_TOPIC:-ecommerce.orders.saga.results}
       ORDER_SAGA_EVENTS_TOPIC: ${ORDER_SAGA_EVENTS_TOPIC:-ecommerce.orders.events}
+      PAYMENT_COMMANDS_TOPIC: ${PAYMENT_COMMANDS_TOPIC:-ecommerce.payments.commands}
+      PAYMENT_EVENTS_TOPIC: ${PAYMENT_EVENTS_TOPIC:-ecommerce.payments.events}
+      PAYMENT_DEFAULT_METHOD: ${PAYMENT_DEFAULT_METHOD:-CREDIT_CARD}
+      SHIPPING_COMMANDS_TOPIC: ${SHIPPING_COMMANDS_TOPIC:-ecommerce.shipping.commands}
+      NOTIFICATION_EVENTS_TOPIC: ${NOTIFICATION_EVENTS_TOPIC:-ecommerce.notifications.events}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
@@ -629,6 +700,7 @@ services:
 volumes:
   postgres-data:
   inventory-postgres-data:
+  payment-postgres-data:
   mongodb-data:
   order-cassandra-data:
   product-mongo-data:

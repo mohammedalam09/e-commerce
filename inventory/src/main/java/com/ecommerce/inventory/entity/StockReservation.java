@@ -1,6 +1,7 @@
 package com.ecommerce.inventory.entity;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -19,6 +20,8 @@ public class StockReservation {
     private Long reservationId;
 
     private Long orderId;
+
+    private UUID orderReference;
 
     private Long orderItemId;
 

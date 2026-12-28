@@ -1,5 +1,6 @@
 package com.ecommerce.order.dto;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,9 +12,10 @@ public record OrderSagaCommand(
 
 	public enum Operation {
 		RESERVE,
-		RELEASE
+		RELEASE,
+		CONFIRM
 	}
 
-	public record Item(UUID productId, int quantity) {
+	public record Item(UUID productId, int quantity, String sku, BigDecimal unitPrice, String currency) {
 	}
 }
