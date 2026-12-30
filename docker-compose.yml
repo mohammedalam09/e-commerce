@@ -118,7 +118,7 @@ services:
         EXPOSE 8082
         ENTRYPOINT ["java", "-jar", "app.jar"]
     depends_on:
-      order-service-db:
+      cassandra-db:
         condition: service_healthy
       inventory-service:
         condition: service_started
@@ -137,7 +137,7 @@ services:
     healthcheck: *spring-actuator-healthcheck
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25
-      ORDER_CASSANDRA_CONTACT_POINTS: order-service-db
+      ORDER_CASSANDRA_CONTACT_POINTS: cassandra-db
       ORDER_CASSANDRA_PORT: 9042
       ORDER_CASSANDRA_KEYSPACE: ${ORDER_CASSANDRA_KEYSPACE:-ecommerce_orders}
       ORDER_CASSANDRA_LOCAL_DATACENTER: datacenter1
@@ -203,7 +203,7 @@ services:
         EXPOSE 8084
         ENTRYPOINT ["java", "-jar", "app.jar"]
     depends_on:
-      product-service-db:
+      mongo-db:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -216,8 +216,8 @@ services:
       JAVA_TOOL_OPTIONS: >-
         -XX:MaxRAMPercentage=60
         -XX:InitialRAMPercentage=25
-#        -Dspring.data.mongodb.uri=mongodb://${PRODUCT_DB_ADMIN:-ecommerce}:${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD in .env}@product-service-db:27017/${PRODUCT_DB_NAME:-ecommerce_products}?authSource=admin&uuidRepresentation=standard
-      SPRING_MONGODB_URI: mongodb://${PRODUCT_DB_ADMIN:-ecommerce}:${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD in .env}@product-service-db:27017/${PRODUCT_DB_NAME:-ecommerce_products}?authSource=admin&uuidRepresentation=standard
+#        -Dspring.data.mongodb.uri=mongodb://${PRODUCT_DB_ADMIN:-ecommerce}:${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD in .env}@mongo-db:27017/${PRODUCT_DB_NAME:-ecommerce_products}?authSource=admin&uuidRepresentation=standard
+      SPRING_MONGODB_URI: mongodb://${PRODUCT_DB_ADMIN:-ecommerce}:${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD in .env}@mongo-db:27017/${PRODUCT_DB_NAME:-ecommerce_products}?authSource=admin&uuidRepresentation=standard
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka/
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
@@ -383,7 +383,7 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  order-service-db:
+  cassandra-db:
     mem_limit: 2g
     image: cassandra:5.0
     environment:
@@ -398,7 +398,7 @@ services:
     ports:
       - "9042:9042"
     volumes:
-      - ./data/order-service-db:/var/lib/cassandra
+      - ./data/cassandra-db:/var/lib/cassandra
     healthcheck:
       test:
         - CMD-SHELL
@@ -412,7 +412,7 @@ services:
       start_period: 60s
     restart: unless-stopped
 
-  product-service-db:
+  mongo-db:
     mem_limit: 512m
     image: mongo:8
     environment:
@@ -421,7 +421,7 @@ services:
     ports:
       - "27017:27017"
     volumes:
-      - ./data/product-service-db:/data/db
+      - ./data/mongo-db:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
@@ -624,6 +624,7 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_DEFAULT_THEME: light
     ports:
       - "127.0.0.1:3000:3000"
     volumes:

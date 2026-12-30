@@ -117,12 +117,6 @@ spring:
                 - Path=/api/user/address,/api/user/address/**
               metadata:
                 authenticated: true
-            - id: user-docs-page
-              uri: lb://USER-SERVICE
-              predicates:
-                - Path=/Users/login,/Users/login.html
-              metadata:
-                authenticated: false
             - id: order
               uri: lb://ORDER-SERVICE
               predicates:

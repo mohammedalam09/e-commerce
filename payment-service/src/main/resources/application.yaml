@@ -5,6 +5,9 @@ spring:
     url: ${PAYMENT_DB_URL:jdbc:mysql://localhost:3307/ecommerce_payment}
     username: ${PAYMENT_DB_USERNAME:payment_service}
     password: ${PAYMENT_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
   jpa:
     hibernate:
       ddl-auto: validate

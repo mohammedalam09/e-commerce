@@ -82,7 +82,6 @@ public class SecurityConfig {
 						.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info",
 								"/actuator/prometheus").permitAll()
 						.requestMatchers("/api/auth/signup", "/api/auth/login").permitAll()
-						.requestMatchers("/Users/login", "/Users/login.html").permitAll()
 						.requestMatchers(
 								"/swagger-ui/swagger-ui.css",
 								"/swagger-ui/swagger-ui-bundle.js",

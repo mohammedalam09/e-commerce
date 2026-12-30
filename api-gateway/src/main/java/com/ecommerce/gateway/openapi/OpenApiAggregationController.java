@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.ecommerce.gateway.openapi.OpenApiAggregator.ServiceSpec;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -22,6 +23,7 @@ import tools.jackson.databind.node.ObjectNode;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+@Slf4j
 @RestController
 public class OpenApiAggregationController {
 
@@ -59,6 +61,7 @@ public class OpenApiAggregationController {
 			return Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required"));
 		}
 
+		long start = System.nanoTime();
 		return jwtDecoder.decode(token)
 				.flatMap(jwt -> {
 					String subject = jwt.getSubject();
@@ -75,14 +78,24 @@ public class OpenApiAggregationController {
 						return Mono.error(new ResponseStatusException(
 								HttpStatus.UNAUTHORIZED, "Authentication token is invalid"));
 					}
-					return Flux.fromIterable(servicesForRole(jwt.getClaimAsString("role")))
+					String role = jwt.getClaimAsString("role");
+					List<Service> services = servicesForRole(role);
+					log.info("Aggregating OpenAPI specs: role={}, services={}", role, services.size());
+					return Flux.fromIterable(services)
 							.flatMapSequential(service -> fetchSpec(service, authorization, subject),
 									MAX_CONCURRENT_SPECS)
 							.collectList()
 							.map(aggregator::aggregate);
 				})
 				.onErrorMap(JwtException.class,
-						error -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication token is invalid"));
+						error -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication token is invalid"))
+				.doOnSuccess(document -> log.info("Aggregated OpenAPI specs in {} ms", elapsedMillis(start)))
+				.doOnError(error -> log.warn("OpenAPI aggregation failed after {} ms: {}",
+						elapsedMillis(start), error.getMessage()));
+	}
+
+	private static long elapsedMillis(long startNanos) {
+		return Duration.ofNanos(System.nanoTime() - startNanos).toMillis();
 	}
 
 	private List<Service> servicesForRole(String role) {
@@ -103,6 +116,7 @@ public class OpenApiAggregationController {
 	}
 
 	private Mono<ServiceSpec> fetchSpec(Service service, String authorization, String userId) {
+		// elapsed() measures from subscription, so time spent queued behind other specs is excluded
 		return webClient.get()
 				.uri("http://" + service.id().toUpperCase() + "-SERVICE/v3/api-docs")
 				.header(HttpHeaders.AUTHORIZATION, authorization)
@@ -110,7 +124,13 @@ public class OpenApiAggregationController {
 				.retrieve()
 				.bodyToMono(ObjectNode.class)
 				.timeout(SPEC_TIMEOUT)
-				.map(document -> new ServiceSpec(service.id(), service.displayName(), document))
+				.elapsed()
+				.map(timed -> {
+					log.info("Fetched OpenAPI spec from {} in {} ms", service.id(), timed.getT1());
+					return new ServiceSpec(service.id(), service.displayName(), timed.getT2());
+				})
+				.doOnError(error -> log.warn("Failed to fetch OpenAPI spec from {}: {}",
+						service.id(), error.toString()))
 				.onErrorMap(WebClientResponseException.class, error -> downstreamFailure(service, error))
 				.onErrorMap(error -> !(error instanceof ResponseStatusException),
 						error -> new ResponseStatusException(

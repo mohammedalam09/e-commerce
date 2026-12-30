@@ -5,6 +5,9 @@ spring:
     url: ${SHIPPING_DB_URL:jdbc:mysql://localhost:3307/ecommerce_shipping}
     username: ${SHIPPING_DB_USERNAME:shipping_service}
     password: ${SHIPPING_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
   jpa:
     hibernate:
       ddl-auto: validate

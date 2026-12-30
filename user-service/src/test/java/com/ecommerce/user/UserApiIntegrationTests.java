@@ -4,14 +4,12 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.isEmptyOrNullString;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -247,13 +245,11 @@ class UserApiIntegrationTests {
 	}
 
 	@Test
-	void docsLoginIsPublicButSwaggerDocumentRequiresAuthentication() throws Exception {
+	void loginPageIsNotExposedAndSwaggerDocumentRequiresAuthentication() throws Exception {
 		mockMvc.perform(get("/Users/login"))
-				.andExpect(status().isOk())
-				.andExpect(content().string(containsString("User Service API")))
-				.andExpect(content().string(containsString("/api/auth/login")))
-				.andExpect(content().string(containsString("/api/auth/signup")))
-				.andExpect(content().string(containsString("Create account")));
+				.andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/Users/login.html"))
+				.andExpect(status().isUnauthorized());
 
 		mockMvc.perform(get("/swagger-ui/index.html"))
 				.andExpect(status().isForbidden());
